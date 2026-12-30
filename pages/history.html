@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>历史数据 — 轨道智检平台</title>
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/sidebar.css">
+</head>
+<body>
+<div class="app-layout">
+  <aside class="sidebar">
+    <div class="sb-logo">
+      <div class="sb-logo-icon">🚇</div>
+      <div class="sb-sys-name">轨道智检平台</div>
+      <div class="sb-sys-sub">Rail Transit AI System</div>
+      <div class="sb-role" id="roleBadge"></div>
+    </div>
+    <nav class="sb-nav" id="sbNav"></nav>
+    <div class="sb-bottom">
+      <div class="theme-toggle">
+        <span class="theme-label" id="themeLabel">🌙 夜间模式</span>
+        <div class="toggle-switch" id="themeSwitch" onclick="THEME.toggle();refreshThemeLabel()">
+          <div class="toggle-knob"></div>
+        </div>
+      </div>
+      <div class="sb-user">
+        <div class="sb-avatar" id="sbAvatar"></div>
+        <div>
+          <div class="sb-uname" id="sbName"></div>
+          <div class="sb-logout" onclick="AUTH.logout()">退出登录</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+  <div class="main-area">
+    <div class="topbar">
+      <div class="topbar-title">历史数据</div>
+      <div class="topbar-right">
+        <button type="button" class="btn btn-ghost btn-sm" id="exportCsvBtn" style="display:none;">导出 CSV</button>
+      </div>
+    </div>
+    <div class="page-content page-enter" id="pageContent"></div>
+  </div>
+</div>
+<script src="../js/auth.js"></script>
+<script src="../js/theme.js"></script>
+<script src="../js/inspection-log.js"></script>
+<script>
+  const user = AUTH.requireAuth();
+  if (!user) {
+    /* redirected */
+  } else if (user.role === 'guest') {
+    THEME.init();
+    initSidebar(user);
+    document.getElementById('pageContent').innerHTML = `
+      <div class="locked">
+        <div class="locked-icon">🔒</div>
+        <div class="locked-title">无权访问</div>
+        <div class="locked-sub">按权限矩阵，游客不可访问「历史数据」模块</div>
+        <button class="btn btn-primary" onclick="AUTH.logout()">返回登录</button>
+      </div>`;
+  } else if (user.role === 'admin') {
+    THEME.init();
+    initSidebar(user);
+    document.getElementById('pageContent').innerHTML = `
+      <div class="locked">
+        <div class="locked-icon">🔒</div>
+        <div class="locked-title">无权访问</div>
+        <div class="locked-sub">管理员负责人员与系统管理，不参与一线业务数据查阅。<br>历史检测归档请使用<strong>检测人员</strong>账号登录后访问。</div>
+        <a href="home.html" class="btn btn-primary" style="display:inline-flex;">返回首页</a>
+      </div>`;
+  } else {
+    THEME.init();
+    initSidebar(user);
+    const faultOpts = ['<option value="">全部类型</option>']
+      .concat(InspectionLog.faultTypes.map(t => `<option value="${t.replace(/"/g, '&quot;')}">${t}</option>`))
+      .join('');
+    document.getElementById('pageContent').innerHTML = `
+      <div class="card" style="margin-bottom:12px;">
+        <div class="card-bd" style="padding:14px 16px;">
+          <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;">
+            <div class="form-field" style="margin-bottom:0;min-width:140px;">
+              <label class="form-label">设备编号</label>
+              <input type="text" class="form-input" id="filterDeviceCode" placeholder="如 A-01" style="min-width:140px;">
+            </div>
+            <div class="form-field" style="margin-bottom:0;min-width:160px;">
+              <label class="form-label">故障类型</label>
+              <select class="form-select" id="filterFaultType">${faultOpts}</select>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="void renderHistoryTable()">筛选</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="clearHistoryFilters()">重置</button>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-hd">
+          <span class="card-title">归档列表</span>
+          <span style="font-size:12px;color:var(--text3);">localStorage · 演示数据</span>
+        </div>
+        <div class="card-bd" style="padding:0 16px;">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>检测时间</th>
+                <th>设备编号</th>
+                <th>站点/区段</th>
+                <th>故障类型</th>
+                <th>风险等级</th>
+                <th>操作人</th>
+                <th>维护建议</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody"></tbody>
+          </table>
+        </div>
+      </div>`;
+    document.getElementById('exportCsvBtn').style.display = '';
+    document.getElementById('exportCsvBtn').onclick = exportHistoryCsv;
+    void renderHistoryTable();
+  }
+
+  function clearHistoryFilters() {
+    const dc = document.getElementById('filterDeviceCode');
+    const ft = document.getElementById('filterFaultType');
+    if (dc) dc.value = '';
+    if (ft) ft.value = '';
+    void renderHistoryTable();
+  }
+
+  function esc(s) {
+    const d = document.createElement('div');
+    d.textContent = s == null ? '' : String(s);
+    return d.innerHTML;
+  }
+
+  function fmtDt(s) {
+    if (!s) return '—';
+    const dt = new Date(s);
+    if (isNaN(dt.getTime())) return esc(s);
+    return esc(dt.toLocaleString('zh-CN', { hour12: false }));
+  }
+
+  function detectTimeCell(log) {
+    const primary = log.faultTime || log.recordedAt;
+    const line = log.faultTime
+      ? `<span style="font-size:11px;color:var(--text3);">归档 ${fmtDt(log.recordedAt)}</span>`
+      : '';
+    return `<div class="mono">${fmtDt(primary)}</div>${line ? `<div>${line}</div>` : ''}`;
+  }
+
+  function riskBadgeClass(rl) {
+    if (rl === '低') return 'badge-ok';
+    if (rl === '中') return 'badge-warn';
+    return 'badge-err';
+  }
+
+  async function renderHistoryTable() {
+    const tbody = document.getElementById('historyTableBody');
+    if (!tbody) return;
+    const deviceCode = (document.getElementById('filterDeviceCode') || {}).value || '';
+    const faultType = (document.getElementById('filterFaultType') || {}).value || '';
+    let rows = [];
+    try {
+      rows = await InspectionLog.queryFiltered({ deviceCode, faultType });
+    } catch (err) {
+      console.error(err);
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--err);padding:28px;">加载失败：请确认后端已启动（bash serve.sh）</td></tr>`;
+      return;
+    }
+    if (rows.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text3);padding:28px;">暂无记录。请在「异常检测」完成检测后点击「保存本次记录」。</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = rows.map(log => {
+      const code = esc(log.deviceCode || InspectionLog.extractDeviceCode(log.deviceLabel || '') || '—');
+      const rl = InspectionLog.inferRiskLevel(log);
+      const sug = esc(log.maintenanceSuggestion || InspectionLog.maintenanceSuggestionFromFault(log.faultType));
+      const fb = log.faultType === '正常' ? 'badge-ok' : (log.faultType === '早期磨损' ? 'badge-warn' : 'badge-err');
+      return `<tr>
+        <td>${detectTimeCell(log)}</td>
+        <td class="mono">${code}</td>
+        <td>${esc(log.station || '—')}</td>
+        <td><span class="badge ${fb}">${esc(log.faultType)}</span></td>
+        <td><span class="badge ${riskBadgeClass(rl)}">${esc(rl)}</span></td>
+        <td>${esc(log.operatorName || log.operatorUsername || '—')}</td>
+        <td style="max-width:220px;font-size:12px;line-height:1.45;color:var(--text2);">${sug}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  async function exportHistoryCsv() {
+    const deviceCode = (document.getElementById('filterDeviceCode') || {}).value || '';
+    const faultType = (document.getElementById('filterFaultType') || {}).value || '';
+    let rows = [];
+    try {
+      rows = await InspectionLog.queryFiltered({ deviceCode, faultType });
+    } catch (err) {
+      alert('导出失败：' + (err.message || err));
+      return;
+    }
+    const headers = ['检测时间', '设备编号', '站点区段', '故障类型', '风险等级', '操作人', '维护建议', '模型结论', '置信度'];
+    const lines = [headers.join(',')];
+    rows.forEach(log => {
+      const t = log.faultTime || log.recordedAt || '';
+      const code = log.deviceCode || InspectionLog.extractDeviceCode(log.deviceLabel || '') || '';
+      const rl = InspectionLog.inferRiskLevel(log);
+      const sug = (log.maintenanceSuggestion || InspectionLog.maintenanceSuggestionFromFault(log.faultType) || '').replace(/\r?\n/g, ' ');
+      const cells = [
+        t,
+        code,
+        log.station || '',
+        log.faultType || '',
+        rl,
+        log.operatorName || log.operatorUsername || '',
+        sug,
+        log.modelConclusion || '',
+        Math.round((log.confidence || 0) * 100) + '%'
+      ].map(v => `"${String(v).replace(/"/g, '""')}"`);
+      lines.push(cells.join(','));
+    });
+    const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '历史数据归档.csv';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  function initSidebar(user) {
+    document.getElementById('sbAvatar').textContent = user.avatar;
+    document.getElementById('sbName').textContent = user.name;
+    const cfg = AUTH.getRoleConfig();
+    const badge = document.getElementById('roleBadge');
+    badge.textContent = cfg.icon + ' ' + cfg.label;
+    badge.className = 'sb-role ' + cfg.badgeClass;
+    const navEl = document.getElementById('sbNav');
+    AUTH.getNav().forEach(item => {
+      if (item.section) {
+        const s = document.createElement('div');
+        s.className = 'sb-section';
+        s.textContent = item.section;
+        navEl.appendChild(s);
+      } else {
+        const a = document.createElement('a');
+        a.className = 'sb-item' + (item.id === 'history' ? ' active' : '');
+        a.href = item.page.replace('pages/', '');
+        a.innerHTML = `<span class="sb-icon">${item.icon}</span>${item.label}`;
+        navEl.appendChild(a);
+      }
+    });
+  }
+
+  function refreshThemeLabel() {
+    document.getElementById('themeLabel').textContent =
+      document.body.classList.contains('light') ? '☀️ 日间模式' : '🌙 夜间模式';
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>结果展示 — 轨道智检平台</title>
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/sidebar.css">
+</head>
+<body>
+<div class="app-layout">
+  <aside class="sidebar">
+    <div class="sb-logo">
+      <div class="sb-logo-icon">🚇</div>
+      <div class="sb-sys-name">轨道智检平台</div>
+      <div class="sb-sys-sub">Rail Transit AI System</div>
+      <div class="sb-role" id="roleBadge"></div>
+    </div>
+    <nav class="sb-nav" id="sbNav"></nav>
+    <div class="sb-bottom">
+      <div class="theme-toggle">
+        <span class="theme-label" id="themeLabel">🌙 夜间模式</span>
+        <div class="toggle-switch" id="themeSwitch" onclick="THEME.toggle();refreshThemeLabel()">
+          <div class="toggle-knob"></div>
+        </div>
+      </div>
+      <div class="sb-user">
+        <div class="sb-avatar" id="sbAvatar"></div>
+        <div>
+          <div class="sb-uname" id="sbName"></div>
+          <div class="sb-logout" onclick="AUTH.logout()">退出登录</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+  <div class="main-area">
+    <div class="topbar"><div class="topbar-title">结果展示</div></div>
+    <div class="page-content page-enter">
+
+      <div class="grid-4" style="margin-bottom:16px;" id="statRow"></div>
+
+      <div class="card" style="margin-bottom:14px;">
+        <div class="card-hd"><span class="card-title">故障类型分布</span></div>
+        <div class="card-bd" id="faultBars"></div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px;">
+        <div class="card-hd"><span class="card-title">风险等级统计</span></div>
+        <div class="card-bd" id="riskBars"></div>
+      </div>
+
+      <div class="card" id="guestNote" style="display:none;">
+        <div class="card-bd text-center" style="color:var(--text2);font-size:13px;padding:20px;">
+          👁️ 游客为只读预览；完整业务功能请使用检测人员账号登录
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+<script src="../js/auth.js"></script>
+<script src="../js/theme.js"></script>
+<script src="../js/inspection-log.js"></script>
+<script>
+  const user = AUTH.requireAuth();
+  if (!user) {
+    /* requireAuth 已跳转 */
+  } else if (user.role === 'admin') {
+    THEME.init();
+    initSidebar(user);
+    document.querySelector('.page-content.page-enter').innerHTML = `
+      <div class="locked">
+        <div class="locked-icon">🔒</div>
+        <div class="locked-title">无权访问</div>
+        <div class="locked-sub">按权限矩阵，管理员不可访问「结果展示」模块。<br>统计与可视化请使用<strong>检测人员</strong>账号登录查看。</div>
+        <a href="home.html" class="btn btn-primary" style="display:inline-flex;">返回首页</a>
+      </div>`;
+  } else {
+    THEME.init();
+    initSidebar(user);
+    void renderResultsDashboard();
+    if (user.role === 'guest') document.getElementById('guestNote').style.display = '';
+  }
+
+  async function renderResultsDashboard() {
+    let logs = [];
+    try {
+      logs = await InspectionLog.getAll();
+    } catch (err) {
+      console.error(err);
+      document.getElementById('statRow').innerHTML =
+        `<div class="stat-card" style="grid-column:1/-1;"><div class="stat-lbl" style="color:var(--err);">无法加载统计数据，请启动后端（bash serve.sh）</div></div>`;
+      return;
+    }
+    const weekStart = InspectionLog.startOfWeekMonday();
+    const weekEnd = new Date(weekStart);
+    weekEnd.setDate(weekEnd.getDate() + 7);
+
+    const thisWeekCount = logs.filter(r => {
+      const t = new Date(r.recordedAt);
+      return !isNaN(t.getTime()) && t >= weekStart && t < weekEnd;
+    }).length;
+
+    const abnormalCodes = new Set();
+    logs.forEach(r => {
+      if (r.faultType && r.faultType !== '正常') {
+        const c = r.deviceCode || InspectionLog.extractDeviceCode(r.deviceLabel || '');
+        if (c && c !== '—') abnormalCodes.add(c);
+      }
+    });
+
+    let highRisk = 0;
+    const riskCounts = { 低: 0, 中: 0, 高: 0 };
+    logs.forEach(r => {
+      const rl = InspectionLog.inferRiskLevel(r);
+      if (riskCounts[rl] !== undefined) riskCounts[rl]++;
+      else riskCounts['中']++;
+      if (rl === '高') highRisk++;
+    });
+
+    const faultCounts = {};
+    InspectionLog.faultTypes.forEach(t => { faultCounts[t] = 0; });
+    logs.forEach(r => {
+      const t = r.faultType || '其他异常';
+      faultCounts[t] = (faultCounts[t] || 0) + 1;
+    });
+
+    const total = logs.length;
+    const abnormalRate = total ? ((logs.filter(l => l.faultType && l.faultType !== '正常').length / total) * 100).toFixed(1) : '0.0';
+
+    document.getElementById('statRow').innerHTML = `
+      <div class="stat-card"><div class="stat-lbl">本周检测次数</div><div class="stat-val c-accent">${thisWeekCount}</div><div class="stat-sub">按归档保存时间（本周一至今日）</div></div>
+      <div class="stat-card"><div class="stat-lbl">异常设备数量</div><div class="stat-val c-err">${abnormalCodes.size}</div><div class="stat-sub">历史上出现过非「正常」结论的设备编号</div></div>
+      <div class="stat-card"><div class="stat-lbl">归档记录总数</div><div class="stat-val c-ok">${total}</div><div class="stat-sub">累计保存条数</div></div>
+      <div class="stat-card"><div class="stat-lbl">异常记录占比</div><div class="stat-val c-warn">${abnormalRate}%</div><div class="stat-sub">高风险记录 ${highRisk} 条</div></div>`;
+
+    renderBarBlock('faultBars', InspectionLog.faultTypes.map(t => ({ label: t, value: faultCounts[t] || 0 })), [
+      'var(--accent)', '#f59e0b', '#10b981', '#8b5cf6', '#ec4899', '#64748b'
+    ]);
+    renderBarBlock('riskBars', ['低', '中', '高'].map(t => ({ label: t + '风险', value: riskCounts[t] || 0 })), [
+      '#22c55e', '#f59e0b', '#ef4444'
+    ]);
+  }
+
+  function renderBarBlock(containerId, items, colors) {
+    const el = document.getElementById(containerId);
+    const max = Math.max(1, ...items.map(i => i.value));
+    el.innerHTML = items.map((it, idx) => {
+      const w = Math.round((it.value / max) * 100);
+      const bg = colors[idx % colors.length];
+      return `<div style="margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px;color:var(--text2);">
+          <span>${it.label}</span><span>${it.value} 条</span>
+        </div>
+        <div style="height:12px;background:var(--bg3);border-radius:6px;overflow:hidden;border:1px solid var(--border);">
+          <div style="height:100%;width:${w}%;background:${bg};border-radius:6px;opacity:.9;"></div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function initSidebar(user) {
+    document.getElementById('sbAvatar').textContent = user.avatar;
+    document.getElementById('sbName').textContent = user.name;
+    const cfg = AUTH.getRoleConfig();
+    const badge = document.getElementById('roleBadge');
+    badge.textContent = cfg.icon + ' ' + cfg.label;
+    badge.className = 'sb-role ' + cfg.badgeClass;
+    const navEl = document.getElementById('sbNav');
+    AUTH.getNav().forEach(item => {
+      if (item.section) {
+        const s = document.createElement('div');
+        s.className = 'sb-section';
+        s.textContent = item.section;
+        navEl.appendChild(s);
+      } else {
+        const a = document.createElement('a');
+        a.className = 'sb-item' + (item.id === 'results' ? ' active' : '');
+        a.href = item.page.replace('pages/', '');
+        a.innerHTML = `<span class="sb-icon">${item.icon}</span>${item.label}`;
+        navEl.appendChild(a);
+      }
+    });
+  }
+
+  function refreshThemeLabel() {
+    document.getElementById('themeLabel').textContent =
+      document.body.classList.contains('light') ? '☀️ 日间模式' : '🌙 夜间模式';
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>设备管理 — 轨道智检平台</title>
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/sidebar.css">
+  <style>
+    .dm-overlay {
+      position: fixed; inset: 0;
+      background: rgba(8, 12, 20, 0.72);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center; justify-content: center;
+      z-index: 300; padding: 16px;
+    }
+    body.light .dm-overlay { background: rgba(15, 23, 42, 0.45); }
+    .dm-overlay.show { display: flex; }
+    .dm-modal {
+      background: var(--card, var(--panel));
+      border-radius: 12px;
+      max-width: 440px;
+      width: 100%;
+      padding: 20px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+    .dm-modal .form-input,
+    .dm-modal .form-select {
+      background: var(--bg3);
+    }
+    .dm-modal-hd { font-size: 15px; font-weight: 600; margin-bottom: 14px; color: var(--text); }
+    .dm-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+  <aside class="sidebar">
+    <div class="sb-logo">
+      <div class="sb-logo-icon">🚇</div>
+      <div class="sb-sys-name">轨道智检平台</div>
+      <div class="sb-sys-sub">Rail Transit AI System</div>
+      <div class="sb-role" id="roleBadge"></div>
+    </div>
+    <nav class="sb-nav" id="sbNav"></nav>
+    <div class="sb-bottom">
+      <div class="theme-toggle">
+        <span class="theme-label" id="themeLabel">🌙 夜间模式</span>
+        <div class="toggle-switch" id="themeSwitch" onclick="THEME.toggle();refreshThemeLabel()">
+          <div class="toggle-knob"></div>
+        </div>
+      </div>
+      <div class="sb-user">
+        <div class="sb-avatar" id="sbAvatar"></div>
+        <div>
+          <div class="sb-uname" id="sbName"></div>
+          <div class="sb-logout" onclick="AUTH.logout()">退出登录</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+  <div class="main-area">
+    <div class="topbar">
+      <div class="topbar-title" id="devicesPageTitle">设备管理</div>
+    </div>
+    <div class="page-content page-enter" id="pageRoot"></div>
+  </div>
+</div>
+
+<div class="dm-overlay" id="dmOverlay" onclick="if(event.target===this)closeDeviceModal()">
+  <div class="dm-modal" onclick="event.stopPropagation()">
+    <div class="dm-modal-hd" id="dmTitle">新增设备</div>
+    <input type="hidden" id="dmId">
+    <div class="form-field">
+      <label class="form-label">设备编号</label>
+      <input class="form-input" id="dmCode" placeholder="如 A-01">
+    </div>
+    <div class="form-field">
+      <label class="form-label">设备类型</label>
+      <input class="form-input" id="dmType" placeholder="如 轴承">
+    </div>
+    <div class="form-field">
+      <label class="form-label">所属线路</label>
+      <input class="form-input" id="dmLine" placeholder="如 1号线">
+    </div>
+    <div class="form-field">
+      <label class="form-label">所属站点</label>
+      <input class="form-input" id="dmStation" placeholder="如 西直门站">
+    </div>
+    <div class="form-field">
+      <label class="form-label">当前状态</label>
+      <select class="form-select" id="dmStatus">
+        <option value="正常">正常</option>
+        <option value="预警">预警</option>
+        <option value="异常">异常</option>
+        <option value="检修中">检修中</option>
+      </select>
+    </div>
+    <div class="dm-actions">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="closeDeviceModal()">取消</button>
+      <button type="button" class="btn btn-primary btn-sm" onclick="submitDeviceModal()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/auth.js"></script>
+<script src="../js/theme.js"></script>
+<script src="../js/devices-store.js"></script>
+<script>
+  const user = AUTH.requireAuth();
+  if (!user) {
+    /* requireAuth 已跳转 */
+  } else if (user.role === 'guest') {
+    THEME.init();
+    initSidebar(user);
+    document.getElementById('pageRoot').innerHTML = `
+      <div class="locked">
+        <div class="locked-icon">🔒</div>
+        <div class="locked-title">需要账号权限</div>
+        <div class="locked-sub">按权限矩阵，游客无权访问「设备管理」模块<br>请使用检测人员账号登录后进行维护</div>
+        <button class="btn btn-primary" onclick="AUTH.logout()">返回登录</button>
+      </div>`;
+  } else {
+    THEME.init();
+    initSidebar(user);
+    const canMaintain = user.role === 'staff';
+    const titleEl = document.getElementById('devicesPageTitle');
+    if (titleEl) titleEl.textContent = canMaintain ? '设备管理' : '设备管理（只读）';
+    document.getElementById('pageRoot').innerHTML = `
+      ${canMaintain ? '' : `<div class="card" style="margin-bottom:12px;"><div class="card-bd" style="font-size:12.5px;color:var(--text2);line-height:1.65;">
+        依据角色权限矩阵：管理员可查看设备台账，不参与一线设备数据维护；新增、编辑与删除由<strong>检测人员</strong>执行。
+      </div></div>`}
+      <div class="card" style="margin-bottom:14px;">
+        <div class="card-hd">
+          <div>
+            <span class="card-title">设备列表</span>
+            <span style="font-size:12px;color:var(--text3);margin-left:8px;">本机浏览器存储 · 演示</span>
+          </div>
+          <button class="btn btn-primary btn-sm" id="addBtn" style="${canMaintain ? '' : 'display:none;'}">+ 新增设备</button>
+        </div>
+        <div class="card-bd" style="padding:0 16px;">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>设备编号</th><th>设备类型</th><th>所属线路</th>
+                <th>所属站点</th><th>当前状态</th>
+                <th id="opHead" style="${canMaintain ? '' : 'display:none;'}">操作</th>
+              </tr>
+            </thead>
+            <tbody id="deviceTableBody"></tbody>
+          </table>
+        </div>
+      </div>`;
+    if (canMaintain) {
+      document.getElementById('addBtn').onclick = () => openDeviceModal(null);
+    }
+    renderDeviceTable(canMaintain);
+  }
+
+  function statusBadgeClass(st) {
+    if (st === '正常') return 'badge-ok';
+    if (st === '预警') return 'badge-warn';
+    if (st === '检修中') return 'badge-maintain';
+    return 'badge-err';
+  }
+
+  function esc(s) {
+    const d = document.createElement('div');
+    d.textContent = s == null ? '' : String(s);
+    return d.innerHTML;
+  }
+
+  function renderDeviceTable(canMaintain) {
+    const tbody = document.getElementById('deviceTableBody');
+    if (!tbody) return;
+    DeviceStore.init();
+    const rows = DeviceStore.getAll();
+    if (rows.length === 0) {
+      const cs = canMaintain ? 6 : 5;
+      tbody.innerHTML = `<tr><td colspan="${cs}" style="text-align:center;color:var(--text3);padding:28px;">暂无设备</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = rows.map(d => {
+      const op = canMaintain
+        ? `<button type="button" class="btn btn-ghost btn-sm" onclick="openDeviceModal('${d.id}')">编辑</button>
+           <button type="button" class="btn btn-ghost btn-sm" onclick="deleteDevice('${d.id}')">删除</button>`
+        : `<span style="font-size:12px;color:var(--text3);">只读</span>`;
+      const colOp = canMaintain ? `<td>${op}</td>` : '';
+      return `<tr>
+        <td class="mono">${esc(d.code)}</td>
+        <td>${esc(d.type)}</td>
+        <td>${esc(d.line)}</td>
+        <td>${esc(d.station)}</td>
+        <td><span class="badge ${statusBadgeClass(d.status)}">${esc(d.status)}</span></td>
+        ${colOp}
+      </tr>`;
+    }).join('');
+  }
+
+  function openDeviceModal(id) {
+    const o = document.getElementById('dmOverlay');
+    document.getElementById('dmId').value = id || '';
+    document.getElementById('dmTitle').textContent = id ? '编辑设备' : '新增设备';
+    if (id) {
+      const d = DeviceStore.getAll().find(x => x.id === id);
+      if (!d) return;
+      document.getElementById('dmCode').value = d.code;
+      document.getElementById('dmType').value = d.type;
+      document.getElementById('dmLine').value = d.line;
+      document.getElementById('dmStation').value = d.station;
+      document.getElementById('dmStatus').value = d.status;
+    } else {
+      ['dmCode', 'dmType', 'dmLine', 'dmStation'].forEach(fid => { document.getElementById(fid).value = ''; });
+      document.getElementById('dmStatus').value = '正常';
+    }
+    o.classList.add('show');
+  }
+
+  function closeDeviceModal() {
+    document.getElementById('dmOverlay').classList.remove('show');
+  }
+
+  function submitDeviceModal() {
+    const id = document.getElementById('dmId').value.trim();
+    const row = {
+      code: document.getElementById('dmCode').value.trim(),
+      type: document.getElementById('dmType').value.trim(),
+      line: document.getElementById('dmLine').value.trim(),
+      station: document.getElementById('dmStation').value.trim(),
+      status: document.getElementById('dmStatus').value,
+    };
+    if (!row.code || !row.type || !row.line || !row.station) {
+      alert('请填写完整设备信息');
+      return;
+    }
+    if (id) DeviceStore.update(id, row);
+    else DeviceStore.add(row);
+    closeDeviceModal();
+    renderDeviceTable(AUTH.getRole() === 'staff');
+  }
+
+  function deleteDevice(id) {
+    if (!confirm('确定删除该设备？')) return;
+    DeviceStore.remove(id);
+    renderDeviceTable(AUTH.getRole() === 'staff');
+  }
+
+  function initSidebar(user) {
+    document.getElementById('sbAvatar').textContent = user.avatar;
+    document.getElementById('sbName').textContent = user.name;
+    const cfg = AUTH.getRoleConfig();
+    const badge = document.getElementById('roleBadge');
+    badge.textContent = cfg.icon + ' ' + cfg.label;
+    badge.className = 'sb-role ' + cfg.badgeClass;
+    const navEl = document.getElementById('sbNav');
+    AUTH.getNav().forEach(item => {
+      if (item.section) {
+        const s = document.createElement('div'); s.className = 'sb-section'; s.textContent = item.section; navEl.appendChild(s);
+      } else {
+        const a = document.createElement('a');
+        const active = item.id === 'devices' ? ' active' : '';
+        a.className = 'sb-item' + active;
+        a.href = item.page.replace('pages/', '');
+        a.innerHTML = `<span class="sb-icon">${item.icon}</span>${item.label}`;
+        navEl.appendChild(a);
+      }
+    });
+  }
+
+  function refreshThemeLabel() {
+    document.getElementById('themeLabel').textContent =
+      document.body.classList.contains('light') ? '☀️ 日间模式' : '🌙 夜间模式';
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>员工管理 — 轨道智检平台</title>
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/sidebar.css">
+  <style>
+    .hr-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .hr-tabs {
+      display: flex;
+      gap: 8px;
+    }
+    .hr-tab {
+      padding: 6px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border2);
+      background: var(--bg3);
+      color: var(--text2);
+      font-size: 13px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .hr-tab:hover { border-color: var(--accent); color: var(--text); }
+    .hr-tab.active {
+      background: var(--accent-light);
+      border-color: var(--accent);
+      color: var(--accent2);
+      font-weight: 500;
+    }
+    .emp-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+    .modal-bg {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: rgba(0,0,0,0.55);
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-bg.show { display: flex; }
+    .modal-box {
+      width: 100%;
+      max-width: 420px;
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      box-shadow: var(--shadow);
+      max-height: 90vh;
+      overflow: auto;
+    }
+    .modal-hd {
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border);
+      font-weight: 600;
+      font-size: 15px;
+      color: var(--text);
+    }
+    .modal-bd { padding: 16px 18px 20px; }
+    .modal-ft {
+      padding: 12px 18px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+    .hint-bar {
+      font-size: 12px;
+      color: var(--text2);
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+  <aside class="sidebar">
+    <div class="sb-logo">
+      <div class="sb-logo-icon">🚇</div>
+      <div class="sb-sys-name">轨道智检平台</div>
+      <div class="sb-sys-sub">Rail Transit AI System</div>
+      <div class="sb-role" id="roleBadge"></div>
+    </div>
+    <nav class="sb-nav" id="sbNav"></nav>
+    <div class="sb-bottom">
+      <div class="theme-toggle">
+        <span class="theme-label" id="themeLabel">🌙 夜间模式</span>
+        <div class="toggle-switch" id="themeSwitch" onclick="THEME.toggle();refreshThemeLabel()">
+          <div class="toggle-knob"></div>
+        </div>
+      </div>
+      <div class="sb-user">
+        <div class="sb-avatar" id="sbAvatar"></div>
+        <div>
+          <div class="sb-uname" id="sbName"></div>
+          <div class="sb-logout" onclick="AUTH.logout()">退出登录</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+  <div class="main-area">
+    <div class="topbar"><div class="topbar-title">员工管理</div></div>
+    <div class="page-content page-enter" id="pageContent"></div>
+  </div>
+</div>
+
+<!-- 入职登记 -->
+<div class="modal-bg" id="modalAdd">
+  <div class="modal-box">
+    <div class="modal-hd">入职登记</div>
+    <div class="modal-bd">
+      <div class="hint-bar">新增账号将写入本地演示库，离职员工无法登录系统。</div>
+      <div class="form-field">
+        <label class="form-label">姓名</label>
+        <input class="form-input" id="addName" placeholder="真实姓名或显示名"/>
+      </div>
+      <div class="form-field">
+        <label class="form-label">登录用户名</label>
+        <input class="form-input" id="addUsername" autocomplete="username"/>
+      </div>
+      <div class="form-field">
+        <label class="form-label">初始密码</label>
+        <input class="form-input" id="addPassword" type="password" autocomplete="new-password"/>
+      </div>
+      <div class="form-field">
+        <label class="form-label">手机号</label>
+        <input class="form-input" id="addPhone" maxlength="11" placeholder="11 位"/>
+      </div>
+      <div class="form-field">
+        <label class="form-label">系统角色</label>
+        <select class="form-select" id="addRole">
+          <option value="staff">检测人员</option>
+          <option value="admin">管理员</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label class="form-label">岗位 / 班组</label>
+        <input class="form-input" id="addPosition" placeholder="如：检修三班、运维值班"/>
+      </div>
+      <div id="addErr" style="color:var(--err);font-size:12px;margin-top:8px;"></div>
+    </div>
+    <div class="modal-ft">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="closeModals()">取消</button>
+      <button type="button" class="btn btn-primary btn-sm" onclick="submitAdd()">确定入职</button>
+    </div>
+  </div>
+</div>
+
+<!-- 岗位调动 -->
+<div class="modal-bg" id="modalTransfer">
+  <div class="modal-box">
+    <div class="modal-hd">岗位调动</div>
+    <div class="modal-bd">
+      <input type="hidden" id="tfUserId"/>
+      <p id="tfLabel" style="font-size:13px;color:var(--text2);margin:0 0 12px;"></p>
+      <div class="form-field">
+        <label class="form-label">新角色</label>
+        <select class="form-select" id="tfRole">
+          <option value="staff">检测人员</option>
+          <option value="admin">管理员</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label class="form-label">新岗位 / 班组</label>
+        <input class="form-input" id="tfPosition" placeholder=""/>
+      </div>
+      <div id="tfErr" style="color:var(--err);font-size:12px;"></div>
+    </div>
+    <div class="modal-ft">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="closeModals()">取消</button>
+      <button type="button" class="btn btn-primary btn-sm" onclick="submitTransfer()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/auth.js"></script>
+<script src="../js/theme.js"></script>
+<script>
+  const me = AUTH.requireAuth();
+  let filter = 'active';
+
+  if (me && me.role === 'admin') {
+    THEME.init();
+    initSidebar(me);
+    buildPage();
+  } else if (me) {
+    THEME.init();
+    initSidebar(me);
+    document.getElementById('pageContent').innerHTML = `<div class="locked"><div class="locked-icon">🔒</div><div class="locked-title">无权访问</div><div class="locked-sub">按权限矩阵，「员工管理」仅管理员可用</div><a href="home.html" class="btn btn-primary" style="display:inline-flex;">返回首页</a></div>`;
+  }
+
+  function roleLabel(r) {
+    return AUTH.roleConfig[r] ? AUTH.roleConfig[r].label : r;
+  }
+
+  function buildPage() {
+    document.getElementById('pageContent').innerHTML = `
+      <div class="hr-toolbar">
+        <div class="hr-tabs" id="hrTabs">
+          <button type="button" class="hr-tab active" data-f="active">在职</button>
+          <button type="button" class="hr-tab" data-f="departed">离职</button>
+          <button type="button" class="hr-tab" data-f="all">全部</button>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" onclick="openAdd()">+ 入职登记</button>
+      </div>
+      <div class="card" style="padding:0;">
+        <div style="overflow-x:auto;">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>姓名</th>
+                <th>用户名</th>
+                <th>角色</th>
+                <th>岗位</th>
+                <th>手机号</th>
+                <th>状态</th>
+                <th style="min-width:200px;">操作</th>
+              </tr>
+            </thead>
+            <tbody id="empTbody"></tbody>
+          </table>
+        </div>
+      </div>`;
+
+    document.getElementById('hrTabs').addEventListener('click', (e) => {
+      const b = e.target.closest('.hr-tab');
+      if (!b) return;
+      filter = b.getAttribute('data-f');
+      document.querySelectorAll('.hr-tab').forEach(t => t.classList.toggle('active', t === b));
+      renderRows();
+    });
+    renderRows();
+  }
+
+  function rowMatches(u) {
+    if (filter === 'all') return true;
+    if (filter === 'active') return u.employmentStatus !== 'departed';
+    if (filter === 'departed') return u.employmentStatus === 'departed';
+    return true;
+  }
+
+  function renderRows() {
+    const tbody = document.getElementById('empTbody');
+    if (!tbody) return;
+    const list = AUTH.getEmployeesForHR().filter(rowMatches);
+    if (list.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text3);padding:28px;">暂无数据</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = list.map(u => {
+      const isDep = u.employmentStatus === 'departed';
+      const dateStr = u.departedAt ? String(u.departedAt).slice(0, 10) : '';
+      const statusText = isDep
+        ? `已离职${dateStr ? '（' + dateStr + '）' : ''}`
+        : '在职';
+
+      let actions = '';
+      if (!isDep) {
+        actions = `
+          <button type="button" class="btn btn-ghost btn-sm" onclick="openTransfer('${u.id}')">调动</button>
+          ${u.id !== me.id ? `<button type="button" class="btn btn-ghost btn-sm" style="color:var(--err);" onclick="doDepart('${u.id}')">离职</button>` : '<span style="font-size:11px;color:var(--text3);">本人</span>'}`;
+      } else {
+        actions = `<button type="button" class="btn btn-primary btn-sm" onclick="doRestore('${u.id}')">复职</button>`;
+      }
+
+      return `<tr>
+        <td>${escapeHtml(u.name)}</td>
+        <td class="mono">${escapeHtml(u.username)}</td>
+        <td>${roleLabel(u.role)}</td>
+        <td>${escapeHtml(u.position || '—')}</td>
+        <td class="mono">${escapeHtml(u.phone || '—')}</td>
+        <td>${statusText}</td>
+        <td><div class="emp-actions">${actions}</div></td>
+      </tr>`;
+    }).join('');
+  }
+
+  function escapeHtml(s) {
+    const d = document.createElement('div');
+    d.textContent = s == null ? '' : String(s);
+    return d.innerHTML;
+  }
+
+  function openAdd() {
+    document.getElementById('addErr').textContent = '';
+    document.getElementById('addName').value = '';
+    document.getElementById('addUsername').value = '';
+    document.getElementById('addPassword').value = '';
+    document.getElementById('addPhone').value = '';
+    document.getElementById('addRole').value = 'staff';
+    document.getElementById('addPosition').value = '';
+    document.getElementById('modalAdd').classList.add('show');
+  }
+
+  function submitAdd() {
+    const err = document.getElementById('addErr');
+    err.textContent = '';
+    const res = AUTH.addEmployee({
+      name: document.getElementById('addName').value,
+      username: document.getElementById('addUsername').value,
+      password: document.getElementById('addPassword').value,
+      phone: document.getElementById('addPhone').value,
+      role: document.getElementById('addRole').value,
+      position: document.getElementById('addPosition').value
+    });
+    if (!res.ok) {
+      err.textContent = res.msg;
+      return;
+    }
+    closeModals();
+    renderRows();
+    alert('已保存入职信息。');
+  }
+
+  function openTransfer(userId) {
+    const u = AUTH.getEmployeesForHR().find(x => x.id === userId);
+    if (!u || AUTH.isDeparted(u)) {
+      alert('无法调动：员工已离职或未找到。');
+      return;
+    }
+    document.getElementById('tfErr').textContent = '';
+    document.getElementById('tfUserId').value = userId;
+    document.getElementById('tfLabel').textContent = `员工：${u.name}（${u.username}）`;
+    document.getElementById('tfRole').value = u.role;
+    document.getElementById('tfPosition').value = u.position || '';
+    document.getElementById('modalTransfer').classList.add('show');
+  }
+
+  function submitTransfer() {
+    const err = document.getElementById('tfErr');
+    err.textContent = '';
+    const id = document.getElementById('tfUserId').value;
+    const res = AUTH.transferEmployee(id, {
+      role: document.getElementById('tfRole').value,
+      position: document.getElementById('tfPosition').value
+    });
+    if (!res.ok) {
+      err.textContent = res.msg;
+      return;
+    }
+    closeModals();
+    renderRows();
+    alert('岗位调动已保存。');
+  }
+
+  function doDepart(userId) {
+    if (!confirm('确认将该员工标记为「已离职」？其将立即无法登录系统。')) return;
+    const res = AUTH.markDeparted(userId, me.id);
+    if (!res.ok) {
+      alert(res.msg);
+      return;
+    }
+    renderRows();
+  }
+
+  function doRestore(userId) {
+    if (!confirm('确认办理复职？该员工将可重新使用原账号登录（密码不变）。')) return;
+    const res = AUTH.restoreEmployee(userId);
+    if (!res.ok) {
+      alert(res.msg);
+      return;
+    }
+    renderRows();
+  }
+
+  function closeModals() {
+    document.getElementById('modalAdd').classList.remove('show');
+    document.getElementById('modalTransfer').classList.remove('show');
+  }
+
+  document.getElementById('modalAdd').addEventListener('click', (e) => {
+    if (e.target.id === 'modalAdd') closeModals();
+  });
+  document.getElementById('modalTransfer').addEventListener('click', (e) => {
+    if (e.target.id === 'modalTransfer') closeModals();
+  });
+
+  function initSidebar(user) {
+    document.getElementById('sbAvatar').textContent = user.avatar;
+    document.getElementById('sbName').textContent = user.name;
+    const cfg = AUTH.getRoleConfig();
+    const badge = document.getElementById('roleBadge');
+    badge.textContent = cfg.icon + ' ' + cfg.label;
+    badge.className = 'sb-role ' + cfg.badgeClass;
+    const navEl = document.getElementById('sbNav');
+    AUTH.getNav().forEach(item => {
+      if (item.section) {
+        const s = document.createElement('div');
+        s.className = 'sb-section';
+        s.textContent = item.section;
+        navEl.appendChild(s);
+      } else {
+        const a = document.createElement('a');
+        a.className = 'sb-item' + (item.id === 'users' ? ' active' : '');
+        a.href = item.page.replace('pages/', '');
+        a.innerHTML = `<span class="sb-icon">${item.icon}</span>${item.label}`;
+        navEl.appendChild(a);
+      }
+    });
+  }
+
+  function refreshThemeLabel() {
+    document.getElementById('themeLabel').textContent =
+      document.body.classList.contains('light') ? '☀️ 日间模式' : '🌙 夜间模式';
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>登录 — 轨道交通设备异常检测系统</title>
+  <link rel="stylesheet" href="css/main.css">
+  <style>
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg);
+      padding: 20px;
+    }
+
+    .bg-deco {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 0;
+    }
+    .bg-deco svg { width: 100%; height: 100%; opacity: 0.04; }
+
+    .login-card {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 420px;
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 40px 36px;
+      box-shadow: var(--shadow);
+      animation: fadeIn 0.5s ease;
+    }
+
+    .login-logo { text-align: center; margin-bottom: 32px; }
+    .login-logo-icon {
+      width: 60px; height: 60px;
+      background: var(--accent);
+      border-radius: 16px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 30px;
+      margin: 0 auto 14px;
+      box-shadow: 0 0 30px rgba(59,130,246,0.3);
+    }
+    .login-logo-title { font-size: 18px; font-weight: 700; color: var(--text); letter-spacing: 1px; }
+    .login-logo-sub { font-size: 12px; color: var(--text3); margin-top: 4px; }
+
+    .view-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 16px;
+      text-align: center;
+    }
+    .back-row { margin-bottom: 14px; }
+
+    .role-label { font-size: 12px; color: var(--text2); margin-bottom: 10px; display: block; }
+    .roles-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+    .role-card {
+      border: 1.5px solid var(--border2);
+      border-radius: 12px;
+      padding: 14px 8px;
+      text-align: center;
+      cursor: pointer;
+      background: var(--bg3);
+      transition: all 0.15s;
+      user-select: none;
+    }
+    .role-card:hover { border-color: var(--accent); background: var(--accent-light); }
+    .role-card.selected {
+      border-color: var(--accent);
+      background: var(--accent-light);
+      box-shadow: 0 0 0 3px rgba(59,130,246,0.1);
+    }
+    .role-card-icon { font-size: 22px; margin-bottom: 6px; }
+    .role-card-name { font-size: 12.5px; font-weight: 500; color: var(--text); }
+    .role-card-desc { font-size: 10.5px; color: var(--text3); margin-top: 3px; }
+
+    .login-form { display: flex; flex-direction: column; gap: 14px; }
+    .form-field { display: flex; flex-direction: column; gap: 5px; }
+    .form-field label { font-size: 12px; color: var(--text2); }
+    .form-field input, .form-field select {
+      padding: 11px 14px;
+      background: var(--bg3);
+      border: 1px solid var(--border2);
+      border-radius: 10px;
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s;
+      font-family: inherit;
+    }
+    .form-field input:focus, .form-field select:focus { border-color: var(--accent); }
+    .form-field input::placeholder { color: var(--text3); }
+
+    .code-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+    .btn-code {
+      padding: 11px 12px;
+      background: var(--bg4);
+      border: 1px solid var(--border2);
+      border-radius: 10px;
+      color: var(--accent2);
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      font-family: inherit;
+    }
+    .btn-code:hover { border-color: var(--accent); }
+
+    .login-btn {
+      width: 100%;
+      padding: 12px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+      font-family: inherit;
+      margin-top: 4px;
+      letter-spacing: 1px;
+    }
+    .login-btn:hover { background: var(--accent2); transform: translateY(-1px); }
+    .login-btn:active { transform: translateY(0); }
+    .login-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+    .error-msg { font-size: 12.5px; color: var(--err); text-align: center; min-height: 18px; margin-top: -6px; }
+    .ok-hint { font-size: 11.5px; color: var(--ok); margin-top: -4px; }
+
+    .login-hint {
+      text-align: center;
+      font-size: 11.5px;
+      color: var(--text3);
+      margin-top: 20px;
+      line-height: 1.8;
+    }
+    .hint-link { color: var(--accent2); cursor: pointer; }
+    .hint-link:hover { text-decoration: underline; }
+
+    .link-row {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      font-size: 12.5px;
+      margin-top: 8px;
+    }
+
+    .login-footer {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 24px;
+      font-size: 12px;
+      color: var(--text3);
+      cursor: pointer;
+    }
+    .login-footer:hover { color: var(--text2); }
+
+    .hint-table {
+      font-size: 11px;
+      color: var(--text3);
+      margin-top: 10px;
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+    }
+    .hint-row { display: flex; justify-content: space-between; padding: 2px 0; }
+  </style>
+</head>
+<body>
+
+<div style="position:fixed;top:0;left:0;right:0;z-index:9999;background:rgba(30,58,95,.94);color:#bfdbfe;font-size:12px;line-height:1.6;text-align:center;padding:6px 12px;font-family:-apple-system,'Noto Sans SC',sans-serif;border-bottom:1px solid #1e3a5f;">
+  在线演示版：AI 检测结果为内置示例数据；CSV 信号处理与检测记录保存需本地启动后端服务。演示账号 admin / admin123
+</div>
+
+<div class="bg-deco">
+  <svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice">
+    <line x1="0" y1="200" x2="1200" y2="200" stroke="#3b82f6" stroke-width="1"/>
+    <line x1="0" y1="500" x2="1200" y2="500" stroke="#3b82f6" stroke-width="1"/>
+    <line x1="300" y1="0" x2="300" y2="800" stroke="#3b82f6" stroke-width="1"/>
+    <line x1="900" y1="0" x2="900" y2="800" stroke="#3b82f6" stroke-width="1"/>
+    <circle cx="300" cy="200" r="3" fill="#3b82f6"/>
+    <circle cx="900" cy="200" r="3" fill="#3b82f6"/>
+    <circle cx="300" cy="500" r="3" fill="#3b82f6"/>
+    <circle cx="900" cy="500" r="3" fill="#3b82f6"/>
+  </svg>
+</div>
+
+<div class="login-card">
+  <div class="login-logo" id="blockLogo">
+    <div class="login-logo-icon">🚇</div>
+    <div class="login-logo-title">轨道智检平台</div>
+    <div class="login-logo-sub">Rail Transit AI Detection System</div>
+  </div>
+
+  <!-- 登录 -->
+  <div id="viewLogin">
+    <span class="role-label">选择登录角色</span>
+    <div class="roles-grid">
+      <div class="role-card selected" id="rc-admin" onclick="selectRole('admin')">
+        <div class="role-card-icon">🛡️</div>
+        <div class="role-card-name">管理员</div>
+        <div class="role-card-desc">全部权限</div>
+      </div>
+      <div class="role-card" id="rc-staff" onclick="selectRole('staff')">
+        <div class="role-card-icon">🔧</div>
+        <div class="role-card-name">检测人员</div>
+        <div class="role-card-desc">检测维修</div>
+      </div>
+      <div class="role-card" id="rc-guest" onclick="selectRole('guest')">
+        <div class="role-card-icon">👁️</div>
+        <div class="role-card-name">游客</div>
+        <div class="role-card-desc">只读预览</div>
+      </div>
+    </div>
+
+    <div class="login-form">
+      <div class="form-field" id="userField">
+        <label>用户名</label>
+        <input type="text" id="username" placeholder="请输入用户名" value="admin" autocomplete="username"/>
+      </div>
+      <div class="form-field" id="pwField">
+        <label>密码</label>
+        <input type="password" id="password" placeholder="请输入密码" value="admin123" autocomplete="current-password"
+          onkeydown="if(event.key==='Enter') doLogin()"/>
+      </div>
+      <div class="error-msg" id="errMsg"></div>
+      <button class="login-btn" id="loginBtn" onclick="doLogin()">登 录</button>
+    </div>
+
+    <div class="link-row">
+      <span class="hint-link" onclick="showView('register')">注册账号</span>
+      <span class="hint-link" onclick="showView('forgot')">忘记密码</span>
+    </div>
+
+    <div class="login-hint">
+      游客模式无需密码，
+      <span class="hint-link" onclick="quickGuest()">点此快速体验 →</span>
+      <div class="hint-table" id="hintTable">
+        <div class="hint-row"><span>短信验证码（测试）</span><span>固定为 123456</span></div>
+        <div class="hint-row"><span>管理员</span><span>admin / admin123</span></div>
+        <div class="hint-row"><span>检测人员</span><span>staff1 / staff123</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 注册 -->
+  <div id="viewRegister" style="display:none;">
+    <div class="back-row"><span class="hint-link" onclick="showView('login')">← 返回登录</span></div>
+    <div class="view-title">手机号注册</div>
+    <div class="login-form">
+      <div class="form-field">
+        <label>注册角色</label>
+        <select id="regRole">
+          <option value="staff">检测人员</option>
+          <option value="admin">管理员</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label>手机号</label>
+        <input type="tel" id="regPhone" placeholder="11 位手机号" maxlength="11" autocomplete="tel"/>
+      </div>
+      <div class="form-field code-row">
+        <div>
+          <label>验证码</label>
+          <input type="text" id="regCode" placeholder="测试环境请输入 123456" maxlength="6" autocomplete="one-time-code"/>
+        </div>
+        <button type="button" class="btn-code" onclick="fakeSendCode('regSmsHint')">获取验证码</button>
+      </div>
+      <div class="ok-hint" id="regSmsHint"></div>
+      <div class="form-field">
+        <label>用户名</label>
+        <input type="text" id="regUsername" placeholder="登录用户名" autocomplete="username"/>
+      </div>
+      <div class="form-field">
+        <label>显示名称（可选）</label>
+        <input type="text" id="regName" placeholder="侧边栏展示名"/>
+      </div>
+      <div class="form-field">
+        <label>密码</label>
+        <input type="password" id="regPassword" placeholder="至少 4 位" autocomplete="new-password"/>
+      </div>
+      <div class="form-field">
+        <label>确认密码</label>
+        <input type="password" id="regPassword2" placeholder="再次输入密码" autocomplete="new-password"/>
+      </div>
+      <div class="error-msg" id="errReg"></div>
+      <button type="button" class="login-btn" id="btnReg" onclick="doRegister()">注 册</button>
+    </div>
+  </div>
+
+  <!-- 忘记密码 -->
+  <div id="viewForgot" style="display:none;">
+    <div class="back-row"><span class="hint-link" onclick="showView('login')">← 返回登录</span></div>
+    <div class="view-title">找回密码</div>
+    <div class="login-form">
+      <div class="form-field">
+        <label>账号角色</label>
+        <select id="fpRole">
+          <option value="staff">检测人员</option>
+          <option value="admin">管理员</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label>绑定手机号</label>
+        <input type="tel" id="fpPhone" placeholder="注册时使用的手机号" maxlength="11"/>
+      </div>
+      <div class="form-field code-row">
+        <div>
+          <label>验证码</label>
+          <input type="text" id="fpCode" placeholder="测试环境请输入 123456" maxlength="6"/>
+        </div>
+        <button type="button" class="btn-code" onclick="fakeSendCode('fpSmsHint')">获取验证码</button>
+      </div>
+      <div class="ok-hint" id="fpSmsHint"></div>
+      <div class="form-field">
+        <label>新密码</label>
+        <input type="password" id="fpNew1" placeholder="至少 4 位" autocomplete="new-password"/>
+      </div>
+      <div class="form-field">
+        <label>确认新密码</label>
+        <input type="password" id="fpNew2" placeholder="再次输入" autocomplete="new-password"/>
+      </div>
+      <div class="error-msg" id="errFp"></div>
+      <button type="button" class="login-btn" id="btnFp" onclick="doForgot()">重置密码</button>
+    </div>
+  </div>
+
+  <div class="login-footer" onclick="toggleTheme()">
+    <span id="themeFooter">🌙 切换日间模式</span>
+  </div>
+</div>
+
+<script src="js/auth.js"></script>
+<script src="js/theme.js"></script>
+<script>
+  let currentRole = 'admin';
+
+  THEME.init();
+  updateThemeFooter();
+
+  (function departedHint() {
+    try {
+      if (new URLSearchParams(location.search).get('reason') === 'departed') {
+        const el = document.getElementById('errMsg');
+        if (el) {
+          el.textContent = '该账号已离职，系统权限已收回。如需继续使用请联系管理员办理复职。';
+          el.style.color = 'var(--warn)';
+        }
+        if (history.replaceState) history.replaceState(null, '', 'login.html');
+      }
+    } catch (e) {}
+  })();
+
+  function showView(name) {
+    document.getElementById('viewLogin').style.display = name === 'login' ? '' : 'none';
+    document.getElementById('viewRegister').style.display = name === 'register' ? '' : 'none';
+    document.getElementById('viewForgot').style.display = name === 'forgot' ? '' : 'none';
+    document.getElementById('blockLogo').style.display = name === 'login' ? '' : 'none';
+    ['errMsg', 'errReg', 'errFp'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = '';
+    });
+  }
+
+  function fakeSendCode(hintId) {
+    document.getElementById(hintId).textContent =
+      '验证码已发送（测试环境固定为 ' + AUTH.SMS_DEMO_CODE + '）';
+  }
+
+  function selectRole(role) {
+    currentRole = role;
+    ['admin', 'staff', 'guest'].forEach(r => {
+      document.getElementById('rc-' + r).classList.toggle('selected', r === role);
+    });
+    const isGuest = role === 'guest';
+    document.getElementById('userField').style.display = isGuest ? 'none' : '';
+    document.getElementById('pwField').style.display = isGuest ? 'none' : '';
+    document.getElementById('hintTable').style.display = isGuest ? 'none' : '';
+    document.getElementById('errMsg').textContent = '';
+  }
+
+  function doLogin() {
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+    const btn = document.getElementById('loginBtn');
+
+    btn.disabled = true;
+    btn.textContent = '登录中...';
+    document.getElementById('errMsg').textContent = '';
+
+    setTimeout(() => {
+      const result = AUTH.login(username, password, currentRole);
+      if (result.ok) {
+        btn.textContent = '✓ 成功';
+        setTimeout(() => { window.location.href = 'pages/home.html'; }, 400);
+      } else {
+        document.getElementById('errMsg').textContent = result.msg;
+        btn.disabled = false;
+        btn.textContent = '登 录';
+      }
+    }, 400);
+  }
+
+
+  function doRegister() {
+    const role = document.getElementById('regRole').value;
+    const phone = document.getElementById('regPhone').value.trim();
+    const code = document.getElementById('regCode').value.trim();
+    const username = document.getElementById('regUsername').value.trim();
+    const name = document.getElementById('regName').value.trim();
+    const password = document.getElementById('regPassword').value;
+    const password2 = document.getElementById('regPassword2').value;
+    const err = document.getElementById('errReg');
+    err.textContent = '';
+
+    if (password !== password2) {
+      err.textContent = '两次密码不一致';
+      return;
+    }
+
+    const btn = document.getElementById('btnReg');
+    btn.disabled = true;
+    btn.textContent = '提交中...';
+
+    setTimeout(() => {
+      const result = AUTH.register({ role, phone, code, username, password, name });
+      if (result.ok) {
+        alert('注册成功，请使用新用户名与密码登录。');
+        document.getElementById('username').value = username;
+        document.getElementById('password').value = password;
+        currentRole = role;
+        ['admin', 'staff', 'guest'].forEach(r => {
+          document.getElementById('rc-' + r).classList.toggle('selected', r === role);
+        });
+        document.getElementById('userField').style.display = '';
+        document.getElementById('pwField').style.display = '';
+        document.getElementById('hintTable').style.display = '';
+        showView('login');
+      } else {
+        err.textContent = result.msg;
+      }
+      btn.disabled = false;
+      btn.textContent = '注 册';
+    }, 300);
+  }
+
+  function doForgot() {
+    const role = document.getElementById('fpRole').value;
+    const phone = document.getElementById('fpPhone').value.trim();
+    const code = document.getElementById('fpCode').value.trim();
+    const newPassword = document.getElementById('fpNew1').value;
+    const newPassword2 = document.getElementById('fpNew2').value;
+    const err = document.getElementById('errFp');
+    err.textContent = '';
+
+    if (newPassword !== newPassword2) {
+      err.textContent = '两次新密码不一致';
+      return;
+    }
+
+    const btn = document.getElementById('btnFp');
+    btn.disabled = true;
+    btn.textContent = '处理中...';
+
+    setTimeout(() => {
+      const result = AUTH.resetPassword({ role, phone, code, newPassword });
+      if (result.ok) {
+        alert('密码已重置，请返回登录。');
+        showView('login');
+      } else {
+        err.textContent = result.msg;
+      }
+      btn.disabled = false;
+      btn.textContent = '重置密码';
+    }, 300);
+  }
+
+  function quickGuest() {
+    selectRole('guest');
+    doLogin();
+  }
+
+  function toggleTheme() {
+    THEME.toggle();
+    updateThemeFooter();
+  }
+
+  function updateThemeFooter() {
+    const isDark = !document.body.classList.contains('light');
+    document.getElementById('themeFooter').textContent =
+      isDark ? '☀️ 切换日间模式' : '🌙 切换夜间模式';
+  }
+</script>
+</body>
+</html>

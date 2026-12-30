@@ -1,0 +1,18 @@
+{
+  "note": "nx/ny 为相对整图宽高的 0~1。更换 PNG 或图源比例变化时请微调。可用浏览器控制台临时拖拽校准（见 metro-map.js CALIBRATE）。",
+  "stations": [
+    { "id": "xizhimen", "name": "西直门", "nx": 0.44, "ny": 0.4135 },
+    { "id": "guomao", "name": "国贸", "nx": 0.585, "ny": 0.472 },
+    { "id": "beijingnan", "name": "北京南站", "nx": 0.492, "ny": 0.714 },
+    { "id": "huixinxijie", "name": "惠新西街南口", "nx": 0.505, "ny": 0.318 },
+    { "id": "tiananmen", "name": "天安门东", "nx": 0.498, "ny": 0.448 },
+    { "id": "xidan", "name": "西单", "nx": 0.455, "ny": 0.455 },
+    { "id": "dongzhimen", "name": "东直门", "nx": 0.56, "ny": 0.4086 },
+    { "id": "wangjing", "name": "望京", "nx": 0.6815, "ny": 0.2806 },
+    { "id": "zhongguancun", "name": "中关村", "nx": 0.412, "ny": 0.358 },
+    { "id": "wukesong", "name": "五棵松", "nx": 0.398, "ny": 0.498 },
+    { "id": "shuangjing", "name": "双井", "nx": 0.562, "ny": 0.505 },
+    { "id": "yizhuang", "name": "亦庄桥", "nx": 0.598, "ny": 0.642 },
+    { "id": "gongzhufen", "name": "公主坟", "nx": 0.428, "ny": 0.468 }
+  ]
+}

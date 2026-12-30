@@ -1,0 +1,1354 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>多模态异常检测 — 轨道智检平台</title>
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/sidebar.css">
+  <style>
+    .detect-grid {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 16px;
+      align-items: start;
+    }
+    .detect-input-stack { display: flex; flex-direction: column; gap: 14px; }
+
+    /* 分区标题（便于论文截图编号） */
+    .input-section-cap {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .input-section-cap span {
+      display: inline-block;
+      width: 22px;
+      height: 22px;
+      line-height: 22px;
+      text-align: center;
+      border-radius: 6px;
+      background: var(--accent-light);
+      color: var(--accent2);
+      font-size: 12px;
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+
+    .upload-zone.drag-over {
+      border-color: var(--accent);
+      background: var(--accent-light);
+    }
+    .upload-zone--compact {
+      padding: 18px 14px;
+    }
+    .upload-zone .upload-text { font-size: 13px; }
+    .upload-zone .upload-sub { font-size: 11.5px; margin-top: 4px; }
+
+    .preview-wrap {
+      display: none;
+      margin-top: 12px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .preview-wrap.show { display: block; }
+    .preview-wrap img {
+      width: 100%;
+      max-height: 220px;
+      object-fit: contain;
+      background: var(--bg3);
+      display: block;
+    }
+    .preview-label {
+      padding: 6px 10px;
+      background: var(--bg3);
+      font-size: 11.5px;
+      color: var(--text3);
+      font-family: var(--mono);
+    }
+    .preview-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      background: var(--bg3);
+      border-top: 1px solid var(--border);
+    }
+    .preview-toolbar .preview-label {
+      flex: 1;
+      min-width: 0;
+      padding: 0;
+      background: transparent;
+      border: none;
+    }
+    .btn-clear-file {
+      flex-shrink: 0;
+      font-size: 11px;
+      padding: 5px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border2);
+      background: var(--bg4);
+      color: var(--text2);
+      cursor: pointer;
+      font-family: var(--font);
+    }
+    .btn-clear-file:hover {
+      color: var(--err);
+      border-color: rgba(248, 113, 113, 0.5);
+      background: var(--err-bg);
+    }
+    .multi-thumb-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 10px;
+      background: var(--bg3);
+      max-height: 240px;
+      overflow-y: auto;
+    }
+    .multi-thumb {
+      position: relative;
+      width: 92px;
+      height: 92px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .multi-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      background: var(--bg4);
+    }
+    .thumb-remove {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border: none;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.55);
+      color: #fff;
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      font-family: var(--font);
+    }
+    .thumb-remove:hover { background: var(--err); }
+    .btn-append-files {
+      font-size: 12px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px dashed var(--border2);
+      background: transparent;
+      color: var(--accent2);
+      cursor: pointer;
+      font-family: var(--font);
+    }
+    .btn-append-files:hover {
+      border-color: var(--accent);
+      background: var(--accent-light);
+    }
+
+    .sensor-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px 12px;
+    }
+
+    .detecting-anim {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 14px;
+      background: var(--accent-light);
+      border-radius: var(--r);
+      margin-top: 12px;
+      font-size: 13px;
+      color: var(--accent2);
+    }
+    .detecting-anim.show { display: flex; }
+    .spin {
+      width: 18px; height: 18px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .mock-tip {
+      font-size: 11px;
+      color: var(--warn);
+      background: var(--warn-bg);
+      border-radius: 6px;
+      padding: 6px 10px;
+      margin-top: 8px;
+      display: none;
+      line-height: 1.5;
+    }
+    .api-tip {
+      font-size: 11px;
+      color: var(--ok);
+      background: var(--ok-bg);
+      border-radius: 6px;
+      padding: 6px 10px;
+      margin-top: 8px;
+      display: none;
+      line-height: 1.5;
+    }
+
+    /* 诊断输出四字段（论文截图） */
+    .result-box { margin-top: 0; }
+    .result-quad {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px 16px;
+      margin-top: 12px;
+    }
+    .result-quad .full { grid-column: 1 / -1; }
+    .result-field-label {
+      font-size: 11px;
+      color: var(--text3);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 6px;
+    }
+    .result-field-val {
+      font-size: 13.5px;
+      color: var(--text);
+      line-height: 1.55;
+    }
+    .risk-tag {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .risk-tag.low { background: var(--ok-bg); color: var(--ok); }
+    .risk-tag.mid { background: var(--warn-bg); color: var(--warn); }
+    .risk-tag.high { background: var(--err-bg); color: var(--err); }
+
+    .conf-section-title {
+      font-size: 11.5px;
+      color: var(--text2);
+      margin: 14px 0 8px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .record-panel {
+      display: none;
+      margin-top: 14px;
+      padding: 14px;
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+    }
+    .record-panel.show { display: block; animation: fadeIn 0.35s ease; }
+    .record-panel .form-field { margin-bottom: 10px; }
+
+    audio.audio-inline {
+      width: 100%;
+      margin-top: 10px;
+      height: 36px;
+    }
+
+  </style>
+</head>
+<body>
+
+<div class="app-layout">
+
+  <aside class="sidebar">
+    <div class="sb-logo">
+      <div class="sb-logo-icon">🚇</div>
+      <div class="sb-sys-name">轨道智检平台</div>
+      <div class="sb-sys-sub">Rail Transit AI System</div>
+      <div class="sb-role" id="roleBadge"></div>
+    </div>
+    <nav class="sb-nav" id="sbNav"></nav>
+    <div class="sb-bottom">
+      <div class="theme-toggle">
+        <span class="theme-label" id="themeLabel">🌙 夜间模式</span>
+        <div class="toggle-switch" id="themeSwitch" onclick="THEME.toggle(); refreshThemeLabel()">
+          <div class="toggle-knob"></div>
+        </div>
+      </div>
+      <div class="sb-user">
+        <div class="sb-avatar" id="sbAvatar"></div>
+        <div>
+          <div class="sb-uname" id="sbName"></div>
+          <div class="sb-logout" onclick="AUTH.logout()">退出登录</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main-area">
+    <div class="topbar">
+      <div class="topbar-title">多模态异常检测</div>
+      <div class="topbar-right">
+        <div class="model-status">
+          <div class="model-dot pulse"></div>
+          <span>Qwen2.5-VL 模型在线</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="page-content page-enter" id="pageContent"></div>
+  </div>
+</div>
+
+<script src="../js/auth.js"></script>
+<script src="../js/theme.js"></script>
+<script src="../js/api.js?v=fewshot"></script>
+<script src="../js/inspection-log.js"></script>
+<script src="../js/devices-store.js"></script>
+<script>
+  const user = AUTH.requireAuth();
+  if (user && user.role === 'admin') {
+    THEME.init();
+    initSidebar(user);
+    document.getElementById('pageContent').innerHTML = `
+      <div class="locked">
+        <div class="locked-icon">🔒</div>
+        <div class="locked-title">无权访问</div>
+        <div class="locked-sub">按权限矩阵，管理员不参与「多模态异常检测」。<br>请使用<strong>检测人员</strong>账号登录后执行检测。</div>
+        <a href="home.html" class="btn btn-primary" style="display:inline-flex;">返回首页</a>
+      </div>`;
+  } else if (user) {
+    THEME.init();
+    initSidebar(user);
+    const role = user.role;
+    const content = document.getElementById('pageContent');
+    if (role === 'guest') {
+      content.innerHTML = `
+        <div class="locked">
+          <div class="locked-icon">🔒</div>
+          <div class="locked-title">该功能需要登录账号</div>
+          <div class="locked-sub">游客模式无法使用异常检测功能<br>请使用检测人员账号登录</div>
+          <button class="btn btn-primary" onclick="AUTH.logout()">返回登录</button>
+        </div>`;
+    } else {
+      renderDetectPage(role);
+    }
+  }
+
+  /** 音频预览 URL，替换文件时需 revoke */
+  let audioObjectUrl = null;
+  /** 多图缩略图 blob URL，移除时需 revoke */
+  let spectrogramThumbUrls = [];
+  let anomalyThumbUrls = [];
+  /** CSV 生成并填入的时频图，检测时走 detectFromCsv */
+  let spectrogramFromCsv = false;
+
+  function revokeUrlList(arr) {
+    arr.forEach((u) => URL.revokeObjectURL(u));
+    arr.length = 0;
+  }
+
+  function removeFileAtIndex(inputId, idx, rerender) {
+    const input = document.getElementById(inputId);
+    const dt = new DataTransfer();
+    Array.from(input.files).forEach((f, i) => {
+      if (i !== idx) dt.items.add(f);
+    });
+    input.files = dt.files;
+    rerender();
+  }
+
+  function escDeviceOpt(s) {
+    const d = document.createElement('div');
+    d.textContent = s;
+    return d.innerHTML;
+  }
+
+  function syncDeviceSelectFromStore() {
+    const sel = document.getElementById('deviceSelect');
+    if (!sel || typeof DeviceStore === 'undefined') return;
+    DeviceStore.init();
+    const cur = sel.value;
+    const opts = DeviceStore.getAll().map(d => {
+      const v = DeviceStore.optionValue(d);
+      return `<option value="${v.replace(/"/g, '&quot;')}">${escDeviceOpt(v)}</option>`;
+    }).join('');
+    sel.innerHTML = '<option value="">请选择设备</option>' + opts;
+    if (cur && [...sel.options].some(o => o.value === cur)) sel.value = cur;
+  }
+
+  function renderDetectPage(role) {
+    const content = document.getElementById('pageContent');
+    content.innerHTML = `
+      <div class="detect-grid">
+        <div class="detect-input-stack">
+
+          <!-- ① 振动时频图 -->
+          <div class="card">
+            <div class="card-bd" style="padding:14px 16px;">
+              <div class="input-section-cap"><span>1</span>振动时频图</div>
+              <div class="upload-zone upload-zone--compact" id="dropZoneSpectrogram"
+                onclick="document.getElementById('fileInputSpectrogram').click()">
+                <div class="upload-icon">📊</div>
+                <div class="upload-text">点击或拖拽上传时频图</div>
+                <div class="upload-sub">PNG / JPG · 点击上方为<strong>覆盖</strong>；可用「追加」继续添加（合计最多 ${API.MAX_VL_IMAGES} 张）</div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;align-items:center;">
+                <button type="button" class="btn-append-files"
+                  onclick="event.stopPropagation();document.getElementById('fileInputSpectrogramMerge').click();">＋ 追加图片</button>
+                <span style="font-size:11px;color:var(--text3);">仅 PNG / JPG 时频图；原始振动 CSV 请在下方第②区上传</span>
+              </div>
+              <input type="file" id="fileInputSpectrogramMerge" style="display:none" multiple
+                accept=".png,.jpg,.jpeg,image/png,image/jpeg"
+                onchange="mergeSpectrogramFiles(this.files); this.value='';">
+              <input type="file" id="fileInputSpectrogram" style="display:none" multiple
+                accept=".png,.jpg,.jpeg,image/png,image/jpeg"
+                onchange="handleSpectrogramFiles(this.files)">
+              <div class="preview-wrap" id="previewWrapSpectrogram">
+                <div class="multi-thumb-grid" id="spectrogramThumbGrid"></div>
+                <div class="preview-toolbar">
+                  <div class="preview-label" id="previewLabelSpectrogram">—</div>
+                  <button type="button" class="btn-clear-file" onclick="clearSpectrogramUpload(event)">全部移除</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ② 传感器数值 -->
+          <div class="card">
+            <div class="card-bd" style="padding:14px 16px;">
+              <div class="input-section-cap"><span>2</span>传感器数值 / 振动 CSV</div>
+              <div class="upload-zone upload-zone--compact" id="dropZoneCsvSignal" style="margin-bottom:12px;"
+                onclick="document.getElementById('fileInputCsvSignal').click()">
+                <div class="upload-icon">📈</div>
+                <div class="upload-text">点击或拖拽上传原始振动 CSV</div>
+                <div class="upload-sub">渥太华数据集 · fs=42000Hz · 本地 STFT 后自动填入下方数值，并在第①区生成时频图预览</div>
+              </div>
+              <input type="file" id="fileInputCsvSignal" style="display:none" accept=".csv,text/csv"
+                onchange="handleCsvSignalFile(this.files[0]); this.value='';">
+              <div id="csvProcessStatus" style="font-size:11.5px;color:var(--accent2);margin-bottom:12px;min-height:18px;"></div>
+              <div class="sensor-grid">
+                <div class="form-field" style="margin-bottom:0;">
+                  <label class="form-label">RMS</label>
+                  <input type="number" step="any" class="form-input" id="inputRms" placeholder="如 2.35">
+                </div>
+                <div class="form-field" style="margin-bottom:0;">
+                  <label class="form-label">峰值</label>
+                  <input type="number" step="any" class="form-input" id="inputPeak" placeholder="如 8.1">
+                </div>
+                <div class="form-field" style="margin-bottom:0;">
+                  <label class="form-label">峭度</label>
+                  <input type="number" step="any" class="form-input" id="inputKurtosis" placeholder="如 3.2">
+                </div>
+                <div class="form-field" style="margin-bottom:0;">
+                  <label class="form-label">温度 (°C)</label>
+                  <input type="number" step="any" class="form-input" id="inputTemp" placeholder="如 42">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ③ 设备异常图片 -->
+          <div class="card">
+            <div class="card-bd" style="padding:14px 16px;">
+              <div class="input-section-cap"><span>3</span>设备异常图片</div>
+              <div class="upload-zone upload-zone--compact" id="dropZoneAnomaly"
+                onclick="document.getElementById('fileInputAnomaly').click()">
+                <div class="upload-icon">📷</div>
+                <div class="upload-text">上传设备外观 / 损伤 / 安装现场照片</div>
+                <div class="upload-sub">PNG / JPG · 点击上方为<strong>覆盖</strong>；「追加」继续添加（合计最多 ${API.MAX_VL_IMAGES} 张）</div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;align-items:center;">
+                <button type="button" class="btn-append-files"
+                  onclick="event.stopPropagation();document.getElementById('fileInputAnomalyMerge').click();">＋ 追加图片</button>
+                <span style="font-size:11px;color:var(--text3);">拖拽规则与时频图相同</span>
+              </div>
+              <input type="file" id="fileInputAnomalyMerge" style="display:none" multiple
+                accept=".png,.jpg,.jpeg,image/png,image/jpeg"
+                onchange="mergeAnomalyFiles(this.files); this.value='';">
+              <input type="file" id="fileInputAnomaly" style="display:none" multiple
+                accept=".png,.jpg,.jpeg,image/png,image/jpeg"
+                onchange="handleAnomalyFiles(this.files)">
+              <div class="preview-wrap" id="previewWrapAnomaly">
+                <div class="multi-thumb-grid" id="anomalyThumbGrid"></div>
+                <div class="preview-toolbar">
+                  <div class="preview-label" id="previewLabelAnomaly">—</div>
+                  <button type="button" class="btn-clear-file" onclick="clearAnomalyUpload(event)">全部移除</button>
+                </div>
+              </div>
+              <div class="form-field" style="margin-top:12px;margin-bottom:0;">
+                <label class="form-label">备注</label>
+                <textarea class="form-input" id="remarkAnomaly" rows="2" style="resize:vertical;min-height:52px;"
+                  placeholder="如：齿轮箱渗油、接线端子烧蚀…"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- ④ 音频 -->
+          <div class="card">
+            <div class="card-bd" style="padding:14px 16px;">
+              <div class="input-section-cap"><span>4</span>音频文件</div>
+              <div class="upload-zone upload-zone--compact" id="dropZoneAudio"
+                onclick="document.getElementById('fileInputAudio').click()">
+                <div class="upload-icon">🔊</div>
+                <div class="upload-text">上传现场录音或轴承声学信号</div>
+                <div class="upload-sub">WAV / MP3 · 后端可先做特征再调用模型（当前仅前端归档）</div>
+              </div>
+              <input type="file" id="fileInputAudio" style="display:none"
+                accept=".wav,.mp3,audio/wav,audio/mpeg,audio/mp3"
+                onchange="handleAudioFile(this.files[0])">
+              <div id="audioMetaRow" style="display:none;margin-top:12px;">
+                <div class="preview-toolbar" style="border:1px solid var(--border);border-radius:8px 8px 0 0;border-bottom:none;">
+                  <div class="preview-label" id="audioFileLabel">—</div>
+                  <button type="button" class="btn-clear-file" onclick="clearAudioUpload(event)">移除</button>
+                </div>
+                <audio id="audioPreview" class="audio-inline" controls preload="metadata"
+                  style="border:1px solid var(--border);border-radius:0 0 8px 8px;border-top:none;background:var(--bg3);"></audio>
+              </div>
+              <div class="form-field" style="margin-top:12px;margin-bottom:0;">
+                <label class="form-label">备注</label>
+                <textarea class="form-input" id="remarkAudio" rows="2" style="resize:vertical;min-height:52px;"
+                  placeholder="如：录制位置、背景噪声说明…"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- 检测参数与输出 -->
+          <div class="card">
+            <div class="card-hd">
+              <span class="card-title">检测执行</span>
+              <span class="badge badge-blue">Qwen2.5-VL</span>
+            </div>
+            <div class="card-bd">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div class="form-field">
+                  <label class="form-label">选择设备</label>
+                  <select class="form-select" id="deviceSelect">
+                    <option value="">请选择设备</option>
+                  </select>
+                </div>
+                <div class="form-field">
+                  <label class="form-label">时频图类型</label>
+                  <select class="form-select" id="imgTypeSelect">
+                    <option value="STFT">STFT 短时傅里叶变换</option>
+                    <option value="包络">包络时频图</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="mock-tip" id="mockTipConfig">
+                ⚠️ 未配置 API Key：全程使用内置 Mock。请在 js/api.js 中填入阿里云 DashScope API Key。
+              </div>
+              <div class="mock-tip" id="mockTipFallback" style="display:none;">
+                ⚠️ 已配置 Key，但本次云端调用失败或当前通道为演示，已自动执行 Mock。
+              </div>
+              <div class="api-tip" id="apiTipSuccess" style="display:none;">
+                ✓ 本次为云端推理（非 Mock）。
+              </div>
+
+              <button type="button" class="btn btn-primary" id="detectBtn"
+                style="width:100%;justify-content:center;margin-top:12px;padding:11px;"
+                onclick="runDetect()">
+                🔍 开始检测
+              </button>
+
+              <div class="detecting-anim" id="detectingAnim">
+                <div class="spin"></div>
+                <span>模型分析中，请稍候…</span>
+              </div>
+
+              <div class="result-box" id="resultBox">
+                <div class="result-hd" id="resultHd">✦ 诊断输出</div>
+                <div class="result-quad">
+                  <div>
+                    <div class="result-field-label">故障类型</div>
+                    <div class="result-field-val" id="outFaultType">—</div>
+                  </div>
+                  <div>
+                    <div class="result-field-label">风险等级</div>
+                    <div class="result-field-val" id="outRiskLevel">—</div>
+                  </div>
+                  <div class="full">
+                    <div class="result-field-label">诊断说明</div>
+                    <div class="result-field-val" id="outDetails">—</div>
+                  </div>
+                  <div class="full">
+                    <div class="result-field-label">维护建议</div>
+                    <div class="result-field-val" id="outSuggestion">—</div>
+                  </div>
+                </div>
+                <div class="conf-section-title">分项置信度（模型）</div>
+                <div id="resultConf"></div>
+              </div>
+
+              <div class="record-panel" id="recordPanel">
+                <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:10px;">📝 故障记录归档</div>
+                <p style="font-size:11.5px;color:var(--text2);line-height:1.6;margin-bottom:12px;">
+                  将本次诊断结果登记到系统；故障类型已按模型结论预选，可按实际情况调整。
+                </p>
+                <div class="form-field">
+                  <label class="form-label">故障类型</label>
+                  <select class="form-select" id="recordFaultType"></select>
+                </div>
+                <div class="form-field">
+                  <label class="form-label">故障发生时间</label>
+                  <input class="form-input" type="datetime-local" id="recordFaultTime"/>
+                </div>
+                <div class="form-field">
+                  <label class="form-label">站点 / 区段</label>
+                  <input class="form-input" id="recordStation" placeholder="如：1号线 西直门站"/>
+                </div>
+                <div class="form-field">
+                  <label class="form-label">备注（可选）</label>
+                  <textarea class="form-input" id="recordRemark" rows="2" style="resize:vertical;min-height:52px;" placeholder="现场补充说明"></textarea>
+                </div>
+                <button type="button" class="btn btn-primary" style="width:100%;justify-content:center;margin-top:4px;" onclick="saveInspectionRecord()">
+                  保存本次记录
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <div class="card">
+            <div class="card-hd"><span class="card-title">设备状态速览</span></div>
+            <div class="card-bd" style="padding:4px 16px;">
+              <div class="list-item">
+                <div class="item-icon">⚙️</div>
+                <div style="flex:1"><div class="item-name">轴承 A-01</div><div class="item-sub">西直门站</div></div>
+                <span class="badge badge-err">异常</span>
+              </div>
+              <div class="list-item">
+                <div class="item-icon">🔧</div>
+                <div style="flex:1"><div class="item-name">电机 B-03</div><div class="item-sub">国贸站</div></div>
+                <span class="badge badge-warn">预警</span>
+              </div>
+              <div class="list-item">
+                <div class="item-icon">⚙️</div>
+                <div style="flex:1"><div class="item-name">齿轮箱 C-02</div><div class="item-sub">望京站</div></div>
+                <span class="badge badge-ok">正常</span>
+              </div>
+              <div class="list-item">
+                <div class="item-icon">🔩</div>
+                <div style="flex:1"><div class="item-name">制动 D-01</div><div class="item-sub">天安门站</div></div>
+                <span class="badge badge-maintain">检修中</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-hd">
+              <span class="card-title">今日检测记录</span>
+              <a href="history.html" style="font-size:12px;color:var(--accent2);">全部 →</a>
+            </div>
+            <div class="card-bd" style="padding:0 16px;" id="todayLogContainer">
+              <div class="list-item" style="border:none;"><div class="item-sub" style="padding:8px 0;">暂无今日记录，完成检测并保存后将显示在此</div></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-hd"><span class="card-title">使用说明</span></div>
+            <div class="card-bd" style="font-size:12.5px;color:var(--text2);line-height:2;">
+              <div><strong>四选一即可检测：</strong>① 时频图 ② 传感器数值或振动 CSV ③ 异常照片 ④ 音频</div>
+              <div>② 上传 CSV 将自动 STFT 并填入 RMS/峰值/峭度/温度，同时在①区生成时频图预览。</div>
+              <div>①③ 支持覆盖 / 追加（「＋追加图片」），合计不超过 6 张；云端多图一并送入模型。</div>
+              <div>已配置 Key 时优先云端；调用失败会自动改为 Mock 并提示原因。</div>
+              <div>多类同时填写时主通道优先级：时频图 → 异常图 → 音频 → 数值。</div>
+              <div style="margin-top:8px;font-size:11.5px;color:var(--text3);">
+                输出含故障类型、风险等级、诊断说明与维护建议；设备可在下拉框中选择或留空「请选择」。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+
+    syncDeviceSelectFromStore();
+
+    const zSpec = document.getElementById('dropZoneSpectrogram');
+    zSpec.addEventListener('dragover', e => { e.preventDefault(); zSpec.classList.add('drag-over'); });
+    zSpec.addEventListener('dragleave', () => zSpec.classList.remove('drag-over'));
+    zSpec.addEventListener('drop', e => {
+      e.preventDefault();
+      zSpec.classList.remove('drag-over');
+      const imgs = Array.from(e.dataTransfer.files).filter(x => x.type.startsWith('image/'));
+      const specIn = document.getElementById('fileInputSpectrogram');
+      if (imgs.length) {
+        if (specIn.files.length) mergeSpectrogramFiles(imgs);
+        else handleSpectrogramFiles(imgs);
+      } else if (e.dataTransfer.files.length) alert('时频图请使用 PNG / JPG 图片');
+    });
+
+    const zCsv = document.getElementById('dropZoneCsvSignal');
+    zCsv.addEventListener('dragover', e => { e.preventDefault(); zCsv.classList.add('drag-over'); });
+    zCsv.addEventListener('dragleave', () => zCsv.classList.remove('drag-over'));
+    zCsv.addEventListener('drop', e => {
+      e.preventDefault();
+      zCsv.classList.remove('drag-over');
+      const csvFile = Array.from(e.dataTransfer.files).find((f) => /\.csv$/i.test(f.name));
+      if (csvFile) handleCsvSignalFile(csvFile);
+      else if (e.dataTransfer.files.length) alert('请拖拽 .csv 振动数据文件');
+    });
+
+    const zAn = document.getElementById('dropZoneAnomaly');
+    zAn.addEventListener('dragover', e => { e.preventDefault(); zAn.classList.add('drag-over'); });
+    zAn.addEventListener('dragleave', () => zAn.classList.remove('drag-over'));
+    zAn.addEventListener('drop', e => {
+      e.preventDefault();
+      zAn.classList.remove('drag-over');
+      const imgs = Array.from(e.dataTransfer.files).filter(x => x.type.startsWith('image/'));
+      const anIn = document.getElementById('fileInputAnomaly');
+      if (imgs.length) {
+        if (anIn.files.length) mergeAnomalyFiles(imgs);
+        else handleAnomalyFiles(imgs);
+      } else if (e.dataTransfer.files.length) alert('异常图片请使用 PNG / JPG');
+    });
+
+    const zAu = document.getElementById('dropZoneAudio');
+    zAu.addEventListener('dragover', e => { e.preventDefault(); zAu.classList.add('drag-over'); });
+    zAu.addEventListener('dragleave', () => zAu.classList.remove('drag-over'));
+    zAu.addEventListener('drop', e => {
+      e.preventDefault();
+      zAu.classList.remove('drag-over');
+      const f = e.dataTransfer.files[0];
+      if (f) handleAudioFile(f);
+    });
+
+    refreshDetectTips(null);
+    runApiStartupCheck();
+
+    fillFaultTypeSelect(document.getElementById('recordFaultType'));
+    void refreshTodayLog();
+  }
+
+  let lastDetectContext = null;
+
+  /** 启动时检查 Key 与 few-shot 示例是否可加载 */
+  async function runApiStartupCheck() {
+    const cfg = document.getElementById('mockTipConfig');
+    if (!cfg) return;
+    if (API.isMock()) {
+      console.warn('[detect] API.isMock()=true，请检查 js/api.js 中 API_KEY');
+      return;
+    }
+    const keyHint = (API.API_KEY || '').slice(0, 8) + '…';
+    console.info('[detect] 已加载 API Key:', keyHint, '· 页面:', location.href);
+    if (typeof API.preflightCwruFewShot === 'function') {
+      const pre = await API.preflightCwruFewShot();
+      if (!pre.ok) {
+        cfg.style.display = 'block';
+        cfg.textContent = '⚠️ API Key 已配置，但 few-shot 示例图加载失败（会回退 Mock）。'
+          + ' 请用 uvicorn 在 8000 端口打开项目（http://127.0.0.1:8000/pages/detect.html），并确认 examples/ 下有 4 张图。原因：' + pre.error;
+        console.error('[detect] few-shot preflight:', pre.error);
+      }
+    }
+  }
+
+  /** 页面加载 / 检测完成后更新顶部提示条 */
+  function refreshDetectTips(lastMeta) {
+    const cfg = document.getElementById('mockTipConfig');
+    const fb = document.getElementById('mockTipFallback');
+    const okTip = document.getElementById('apiTipSuccess');
+    if (!cfg || !fb || !okTip) return;
+
+    if (API.isMock()) {
+      cfg.style.display = 'block';
+      fb.style.display = 'none';
+      okTip.style.display = 'none';
+      return;
+    }
+    cfg.style.display = 'none';
+    if (!lastMeta) {
+      fb.style.display = 'none';
+      okTip.style.display = 'none';
+      return;
+    }
+    if (lastMeta.source === 'api') {
+      fb.style.display = 'none';
+      okTip.style.display = 'block';
+      okTip.textContent = '✓ 本次为云端推理（非 Mock）· 主通道：' + (lastMeta.channel || '—');
+    } else {
+      okTip.style.display = 'none';
+      fb.style.display = 'block';
+      fb.textContent = '⚠️ 云端未成功或当前为演示通道，已自动执行 Mock。'
+        + (lastMeta.fallbackReason ? ' 原因：' + lastMeta.fallbackReason : '');
+    }
+  }
+
+  /** 四类输入至少完成一类（与 attemptDetect 优先级一致） */
+  function validateMultimodalFourOne() {
+    const hasSpec = !!document.getElementById('fileInputSpectrogram').files[0];
+    const hasSensor = ['inputRms', 'inputPeak', 'inputKurtosis', 'inputTemp'].some(
+      id => document.getElementById(id).value.trim() !== ''
+    );
+    const hasAnomaly = !!document.getElementById('fileInputAnomaly').files[0];
+    const hasAudio = !!document.getElementById('fileInputAudio').files[0];
+    if (!hasSpec && !hasSensor && !hasAnomaly && !hasAudio) {
+      return {
+        ok: false,
+        message: '请至少完成以下四类中的「一类」，再开始检测：\n\n'
+          + '① 上传振动时频图（PNG / JPG）\n'
+          + '② 填写传感器数值，或在第②区上传振动 CSV 自动提取（至少一项）\n'
+          + '③ 上传设备异常图片\n'
+          + '④ 上传音频文件（WAV / MP3）',
+      };
+    }
+    return { ok: true, hasSpec, hasSensor, hasAnomaly, hasAudio };
+  }
+
+  function fillFaultTypeSelect(selEl, selected) {
+    if (!selEl) return;
+    selEl.innerHTML = InspectionLog.faultTypes.map(t =>
+      `<option value="${t.replace(/"/g, '&quot;')}">${t}</option>`
+    ).join('');
+    if (selected && InspectionLog.faultTypes.includes(selected)) selEl.value = selected;
+  }
+
+  function toDatetimeLocalValue(d) {
+    const x = new Date(d);
+    x.setMinutes(x.getMinutes() - x.getTimezoneOffset());
+    return x.toISOString().slice(0, 16);
+  }
+
+  function escapeHtml(s) {
+    const d = document.createElement('div');
+    d.textContent = s == null ? '' : String(s);
+    return d.innerHTML;
+  }
+
+  /** 规则：展示用风险等级（论文原型） */
+  function computeRiskLevel(r) {
+    if (r.conclusion === '正常') return { text: '低', cls: 'low' };
+    const c = r.conclusion || '';
+    if (c === '其他异常' || c.includes('早期') || (r.confidence != null && r.confidence < 0.82)) {
+      return { text: '中', cls: 'mid' };
+    }
+    return { text: '高', cls: 'high' };
+  }
+
+  /** 将传感器与其它模态摘要追加到诊断说明（不接后端时便于截图体现输入齐全） */
+  function buildMultimodalAppendix() {
+    const lines = [];
+    const rms = document.getElementById('inputRms').value.trim();
+    const peak = document.getElementById('inputPeak').value.trim();
+    const ku = document.getElementById('inputKurtosis').value.trim();
+    const temp = document.getElementById('inputTemp').value.trim();
+    if (rms || peak || ku || temp) {
+      lines.push(`传感器：RMS=${rms || '—'}，峰值=${peak || '—'}，峭度=${ku || '—'}，温度=${temp || '—'} °C`);
+    }
+    const afList = document.getElementById('fileInputAnomaly').files;
+    const rmA = (document.getElementById('remarkAnomaly').value || '').trim();
+    if (afList.length) {
+      const names = Array.from(afList).map((f) => f.name).join('、');
+      lines.push(`设备异常图：共 ${afList.length} 张（${names}）${rmA ? '；备注：' + rmA : ''}`);
+    } else if (rmA) lines.push(`设备异常图：未上传文件；备注：${rmA}`);
+
+    const spList = document.getElementById('fileInputSpectrogram').files;
+    if (spList.length) {
+      const names = Array.from(spList).map((f) => f.name).join('、');
+      lines.push(`时频图输入：共 ${spList.length} 张（${names}）`);
+    }
+
+    const wav = document.getElementById('fileInputAudio').files[0];
+    const rmW = (document.getElementById('remarkAudio').value || '').trim();
+    if (wav) lines.push(`音频：已上传「${wav.name}」${rmW ? '；备注：' + rmW : ''}`);
+    else if (rmW) lines.push(`音频：未上传文件；备注：${rmW}`);
+
+    if (!lines.length) return '';
+    return '\n\n—— 多模态输入摘要 ——\n' + lines.join('\n');
+  }
+
+  function renderSpectrogramPreviews() {
+    revokeUrlList(spectrogramThumbUrls);
+    const grid = document.getElementById('spectrogramThumbGrid');
+    const wrap = document.getElementById('previewWrapSpectrogram');
+    const input = document.getElementById('fileInputSpectrogram');
+    const label = document.getElementById('previewLabelSpectrogram');
+    if (!grid || !input) return;
+    grid.innerHTML = '';
+    if (!input.files.length) {
+      wrap.classList.remove('show');
+      label.textContent = '—';
+      return;
+    }
+    Array.from(input.files).forEach((file, idx) => {
+      const url = URL.createObjectURL(file);
+      spectrogramThumbUrls.push(url);
+      const div = document.createElement('div');
+      div.className = 'multi-thumb';
+      div.innerHTML = '<img src="' + url + '" alt=""/><button type="button" class="thumb-remove" title="移除此张" data-idx="' + idx + '">×</button>';
+      grid.appendChild(div);
+    });
+    grid.querySelectorAll('.thumb-remove').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        removeFileAtIndex('fileInputSpectrogram', +btn.getAttribute('data-idx'), renderSpectrogramPreviews);
+      });
+    });
+    const names = Array.from(input.files).map((f) => f.name).join('、');
+    label.textContent = input.files.length + ' 张 · ' + (names.length > 96 ? names.slice(0, 96) + '…' : names);
+    wrap.classList.add('show');
+  }
+
+  function renderAnomalyPreviews() {
+    revokeUrlList(anomalyThumbUrls);
+    const grid = document.getElementById('anomalyThumbGrid');
+    const wrap = document.getElementById('previewWrapAnomaly');
+    const input = document.getElementById('fileInputAnomaly');
+    const label = document.getElementById('previewLabelAnomaly');
+    if (!grid || !input) return;
+    grid.innerHTML = '';
+    if (!input.files.length) {
+      wrap.classList.remove('show');
+      label.textContent = '—';
+      return;
+    }
+    Array.from(input.files).forEach((file, idx) => {
+      const url = URL.createObjectURL(file);
+      anomalyThumbUrls.push(url);
+      const div = document.createElement('div');
+      div.className = 'multi-thumb';
+      div.innerHTML = '<img src="' + url + '" alt=""/><button type="button" class="thumb-remove" title="移除此张" data-idx="' + idx + '">×</button>';
+      grid.appendChild(div);
+    });
+    grid.querySelectorAll('.thumb-remove').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        removeFileAtIndex('fileInputAnomaly', +btn.getAttribute('data-idx'), renderAnomalyPreviews);
+      });
+    });
+    const names = Array.from(input.files).map((f) => f.name).join('、');
+    label.textContent = input.files.length + ' 张 · ' + (names.length > 96 ? names.slice(0, 96) + '…' : names);
+    wrap.classList.add('show');
+  }
+
+  /** 多选时一次替换为当前选择（浏览器标准行为）；超出张数自动截断 */
+  function handleSpectrogramFiles(fileList) {
+    spectrogramFromCsv = false;
+    const arr = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
+    if (!arr.length) {
+      alert('请选择 PNG / JPG 图片');
+      return;
+    }
+    const max = API.MAX_VL_IMAGES;
+    if (arr.length > max) {
+      alert('一次最多 ' + max + ' 张，已保留前 ' + max + ' 张');
+    }
+    const dt = new DataTransfer();
+    arr.slice(0, max).forEach((f) => dt.items.add(f));
+    document.getElementById('fileInputSpectrogram').files = dt.files;
+    renderSpectrogramPreviews();
+  }
+
+  function formatSensorFromCsv(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return '';
+    if (Math.abs(n) >= 1000 || (Math.abs(n) > 0 && Math.abs(n) < 0.001)) {
+      return n.toExponential(4);
+    }
+    return String(Math.round(n * 10000) / 10000);
+  }
+
+  function base64ToPngFile(b64, filename) {
+    const raw = atob(b64);
+    const u8 = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
+    return new File([u8], filename || 'stft.png', { type: 'image/png' });
+  }
+
+  async function handleCsvSignalFile(file) {
+    if (!file) return;
+    if (!/\.csv$/i.test(file.name)) {
+      alert('请选择 .csv 文件');
+      return;
+    }
+    const status = document.getElementById('csvProcessStatus');
+    if (status) status.textContent = '正在请求本地信号服务（STFT）…';
+    try {
+      const res = await API.processCsv(file);
+      if (!res.ok) {
+        alert('CSV 处理失败：\n' + res.error);
+        if (status) status.textContent = '';
+        return;
+      }
+      const pngName = file.name.replace(/\.csv$/i, '') + '_stft.png';
+      const pngFile = base64ToPngFile(res.image_base64, pngName);
+      const dt = new DataTransfer();
+      dt.items.add(pngFile);
+      document.getElementById('fileInputSpectrogram').files = dt.files;
+      document.getElementById('inputRms').value = formatSensorFromCsv(res.rms);
+      document.getElementById('inputPeak').value = formatSensorFromCsv(res.peak);
+      document.getElementById('inputKurtosis').value = formatSensorFromCsv(res.kurtosis);
+      document.getElementById('inputTemp').value = formatSensorFromCsv(res.temp);
+      const imgTypeSel = document.getElementById('imgTypeSelect');
+      if (imgTypeSel) imgTypeSel.value = 'STFT';
+      renderSpectrogramPreviews();
+      spectrogramFromCsv = true;
+      if (status) {
+        status.textContent =
+          '已从 CSV 生成时频图并填入特征 · RMS=' + formatSensorFromCsv(res.rms) +
+          '，峰值=' + formatSensorFromCsv(res.peak) +
+          '，峭度=' + formatSensorFromCsv(res.kurtosis) +
+          '，温度=' + formatSensorFromCsv(res.temp);
+      }
+    } catch (e) {
+      alert('CSV 处理异常：' + (e.message || e));
+      if (status) status.textContent = '';
+    }
+  }
+
+  function handleAnomalyFiles(fileList) {
+    const arr = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
+    if (!arr.length) {
+      alert('请选择 PNG / JPG 图片');
+      return;
+    }
+    const max = API.MAX_VL_IMAGES;
+    if (arr.length > max) {
+      alert('一次最多 ' + max + ' 张，已保留前 ' + max + ' 张');
+    }
+    const dt = new DataTransfer();
+    arr.slice(0, max).forEach((f) => dt.items.add(f));
+    document.getElementById('fileInputAnomaly').files = dt.files;
+    renderAnomalyPreviews();
+  }
+
+  /** 在已有列表后追加（受 MAX_VL_IMAGES 限制）；用于「＋追加图片」 */
+  function mergeSpectrogramFiles(fileList) {
+    spectrogramFromCsv = false;
+    const incoming = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
+    if (!incoming.length) {
+      alert('请选择 PNG / JPG 图片');
+      return;
+    }
+    const input = document.getElementById('fileInputSpectrogram');
+    const existing = Array.from(input.files);
+    const max = API.MAX_VL_IMAGES;
+    const room = max - existing.length;
+    if (room <= 0) {
+      alert('已达到上限 ' + max + ' 张，请先删除部分缩略图或使用「全部移除」');
+      return;
+    }
+    const slice = incoming.slice(0, room);
+    if (incoming.length > room) {
+      alert('还可追加 ' + room + ' 张，其余已忽略');
+    }
+    const dt = new DataTransfer();
+    existing.forEach((f) => dt.items.add(f));
+    slice.forEach((f) => dt.items.add(f));
+    input.files = dt.files;
+    renderSpectrogramPreviews();
+  }
+
+  function mergeAnomalyFiles(fileList) {
+    const incoming = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
+    if (!incoming.length) {
+      alert('请选择 PNG / JPG 图片');
+      return;
+    }
+    const input = document.getElementById('fileInputAnomaly');
+    const existing = Array.from(input.files);
+    const max = API.MAX_VL_IMAGES;
+    const room = max - existing.length;
+    if (room <= 0) {
+      alert('已达到上限 ' + max + ' 张，请先删除部分缩略图或使用「全部移除」');
+      return;
+    }
+    const slice = incoming.slice(0, room);
+    if (incoming.length > room) {
+      alert('还可追加 ' + room + ' 张，其余已忽略');
+    }
+    const dt = new DataTransfer();
+    existing.forEach((f) => dt.items.add(f));
+    slice.forEach((f) => dt.items.add(f));
+    input.files = dt.files;
+    renderAnomalyPreviews();
+  }
+
+  /** 清空已选图片 */
+  function clearSpectrogramUpload(ev) {
+    if (ev) ev.stopPropagation();
+    spectrogramFromCsv = false;
+    revokeUrlList(spectrogramThumbUrls);
+    document.getElementById('fileInputSpectrogram').value = '';
+    const grid = document.getElementById('spectrogramThumbGrid');
+    if (grid) grid.innerHTML = '';
+    document.getElementById('previewLabelSpectrogram').textContent = '—';
+    document.getElementById('previewWrapSpectrogram').classList.remove('show');
+    const csvSt = document.getElementById('csvProcessStatus');
+    if (csvSt) csvSt.textContent = '';
+  }
+
+  function clearAnomalyUpload(ev) {
+    if (ev) ev.stopPropagation();
+    revokeUrlList(anomalyThumbUrls);
+    document.getElementById('fileInputAnomaly').value = '';
+    const grid = document.getElementById('anomalyThumbGrid');
+    if (grid) grid.innerHTML = '';
+    document.getElementById('previewLabelAnomaly').textContent = '—';
+    document.getElementById('previewWrapAnomaly').classList.remove('show');
+  }
+
+  function clearAudioUpload(ev) {
+    if (ev) ev.stopPropagation();
+    if (audioObjectUrl) {
+      URL.revokeObjectURL(audioObjectUrl);
+      audioObjectUrl = null;
+    }
+    document.getElementById('fileInputAudio').value = '';
+    const aud = document.getElementById('audioPreview');
+    aud.pause();
+    aud.removeAttribute('src');
+    document.getElementById('audioFileLabel').textContent = '—';
+    document.getElementById('audioMetaRow').style.display = 'none';
+  }
+
+  function handleAudioFile(file) {
+    if (!file) return;
+    const ok = /\.(wav|mp3)$/i.test(file.name) || /audio\/(wav|mpeg|mp3)/i.test(file.type);
+    if (!ok) {
+      alert('请上传 WAV 或 MP3 文件');
+      return;
+    }
+    if (audioObjectUrl) {
+      URL.revokeObjectURL(audioObjectUrl);
+      audioObjectUrl = null;
+    }
+    audioObjectUrl = URL.createObjectURL(file);
+    const audio = document.getElementById('audioPreview');
+    audio.src = audioObjectUrl;
+    document.getElementById('audioFileLabel').textContent =
+      `${file.name} · ${(file.size / 1024).toFixed(1)} KB`;
+    document.getElementById('audioMetaRow').style.display = 'block';
+  }
+
+  async function runDetect() {
+    const check = validateMultimodalFourOne();
+    if (!check.ok) {
+      alert(check.message);
+      return;
+    }
+
+    const device = document.getElementById('deviceSelect').value;
+    const imgType = document.getElementById('imgTypeSelect').value;
+
+    document.getElementById('detectBtn').disabled = true;
+    document.getElementById('detectBtn').textContent = '检测中…';
+    document.getElementById('detectingAnim').classList.add('show');
+    document.getElementById('resultBox').classList.remove('show');
+    const rp = document.getElementById('recordPanel');
+    if (rp) rp.classList.remove('show');
+
+    try {
+      // Mock 时稍延长动画，便于截图；已配置 Key 时尽快进入请求
+      await new Promise(r => setTimeout(r, API.isMock() ? 1200 : 450));
+
+      const payload = {
+        deviceName: device,
+        imgType,
+        fromCsv: spectrogramFromCsv,
+        spectrogramFiles: Array.from(document.getElementById('fileInputSpectrogram').files || []),
+        anomalyFiles: Array.from(document.getElementById('fileInputAnomaly').files || []),
+        audioFile: document.getElementById('fileInputAudio').files[0] || null,
+        hasSensors: check.hasSensor,
+        sensors: {
+          rms: document.getElementById('inputRms').value.trim() || '—',
+          peak: document.getElementById('inputPeak').value.trim() || '—',
+          kurtosis: document.getElementById('inputKurtosis').value.trim() || '—',
+          temp: document.getElementById('inputTemp').value.trim() || '—',
+        },
+      };
+
+      const res = await API.attemptDetect(payload);
+
+      if (res.ok) {
+        const merged = {
+          ...res.result,
+          details: res.result.details + buildMultimodalAppendix(),
+        };
+        lastDetectContext = {
+          result: merged,
+          device: device,
+          imgType: document.getElementById('imgTypeSelect').value,
+          detectMeta: {
+            source: res.source,
+            channel: res.channel,
+            fallbackReason: res.fallbackReason,
+          },
+        };
+        refreshDetectTips(lastDetectContext.detectMeta);
+        showResult(merged);
+      } else {
+        alert('检测失败：' + (res.error || '未知错误'));
+      }
+    } catch (e) {
+      alert('检测出错：' + e.message);
+    } finally {
+      document.getElementById('detectBtn').disabled = false;
+      document.getElementById('detectBtn').textContent = '🔍 开始检测';
+      document.getElementById('detectingAnim').classList.remove('show');
+    }
+  }
+
+  function showResult(r) {
+    const risk = computeRiskLevel(r);
+
+    document.getElementById('outFaultType').innerHTML =
+      `<strong style="color:${r.conclusion === '正常' ? 'var(--ok)' : 'var(--err)'}">${escapeHtml(r.conclusion)}</strong>` +
+      ` <span style="color:var(--text3);font-size:12px;">（置信度 ${Math.round((r.confidence || 0) * 100)}%）</span>`;
+
+    document.getElementById('outRiskLevel').innerHTML =
+      `<span class="risk-tag ${risk.cls}">${risk.text}</span>`;
+
+    document.getElementById('outDetails').innerHTML = escapeHtml(r.details || '').replace(/\n/g, '<br>');
+    document.getElementById('outSuggestion').textContent = r.suggestion || '—';
+
+    const confHtml = Object.entries({
+      '正常': r.scores.normal,
+      '内圈故障': r.scores.inner_race,
+      '外圈故障': r.scores.outer_race,
+      '滚动体故障': r.scores.rolling_element
+    }).map(([label, val]) => {
+      const pct = Math.round((val || 0) * 100);
+      const color = label === '正常' ? 'var(--ok)' :
+                    label === r.conclusion ? 'var(--err)' : 'var(--text3)';
+      return `<div class="conf-row">
+        <span class="conf-lbl">${label}</span>
+        <div class="conf-bg"><div class="conf-fill" style="width:${pct}%;background:${color};"></div></div>
+        <span class="conf-val">${pct}%</span>
+      </div>`;
+    }).join('');
+    document.getElementById('resultConf').innerHTML = confHtml;
+
+    document.getElementById('resultBox').classList.add('show');
+
+    const pref = InspectionLog.normalizeFaultType(r.conclusion);
+    fillFaultTypeSelect(document.getElementById('recordFaultType'), pref);
+    const deviceStr = document.getElementById('deviceSelect').value;
+    const parsed = InspectionLog.parseDevice(deviceStr);
+    const stationLine = [parsed.line, parsed.station].filter(Boolean).join(' ');
+    document.getElementById('recordStation').value = stationLine || parsed.station || '';
+    document.getElementById('recordFaultTime').value = toDatetimeLocalValue(new Date());
+    document.getElementById('recordRemark').value = '';
+    document.getElementById('recordPanel').classList.add('show');
+  }
+
+  async function saveInspectionRecord() {
+    if (!lastDetectContext) {
+      alert('请先完成一次检测');
+      return;
+    }
+    const r = lastDetectContext.result;
+    const user = AUTH.getUser();
+    const faultType = document.getElementById('recordFaultType').value;
+    const faultTime = document.getElementById('recordFaultTime').value;
+    const station = document.getElementById('recordStation').value.trim();
+    if (!faultTime) {
+      alert('请填写故障发生时间');
+      return;
+    }
+    const parsed = InspectionLog.parseDevice(lastDetectContext.device || '');
+    const deviceCode = InspectionLog.extractDeviceCode(lastDetectContext.device || '');
+    const riskLevel = InspectionLog.riskLevelFromFault(faultType, r.conclusion);
+    const maintenanceSuggestion = InspectionLog.maintenanceSuggestionFromFault(faultType);
+    try {
+      await InspectionLog.add({
+        deviceLabel: lastDetectContext.device,
+        deviceCode,
+        line: parsed.line,
+        station: station || parsed.station,
+        faultType,
+        faultTime,
+        imgType: lastDetectContext.imgType,
+        confidence: r.confidence,
+        modelConclusion: r.conclusion,
+        riskLevel,
+        maintenanceSuggestion,
+        remark: document.getElementById('recordRemark').value.trim(),
+        operatorName: user.name,
+        operatorUsername: user.username,
+        scores: r.scores || {},
+      });
+      alert('记录已保存到数据库，可在「检测记录」页查看与筛选。');
+      await refreshTodayLog();
+    } catch (err) {
+      console.error(err);
+      alert('保存失败：请确认已运行 bash serve.sh 启动后端（' + (err.message || err) + '）');
+    }
+  }
+
+  async function refreshTodayLog() {
+    const box = document.getElementById('todayLogContainer');
+    if (!box) return;
+    let rows = [];
+    try {
+      rows = await InspectionLog.getTodayByRecorded(8);
+    } catch (err) {
+      console.warn('今日记录加载失败', err);
+      box.innerHTML = `<div class="list-item" style="border:none;"><div class="item-sub" style="padding:8px 0;color:var(--err);">无法加载今日记录，请启动后端服务</div></div>`;
+      return;
+    }
+    if (rows.length === 0) {
+      box.innerHTML = `<div class="list-item" style="border:none;"><div class="item-sub" style="padding:8px 0;">暂无今日记录，完成检测并保存后将显示在此</div></div>`;
+      return;
+    }
+    box.innerHTML = rows.map(log => {
+      const t = new Date(log.recordedAt);
+      const timeStr = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+      const devShort = escapeHtml((log.deviceLabel || '').split('（')[0].trim() || log.deviceLabel);
+      const ft = escapeHtml(log.faultType || '');
+      const st = log.station ? escapeHtml(log.station) : '';
+      const im = escapeHtml(log.imgType || '');
+      const badgeClass = log.faultType === '正常' ? 'badge-ok' : (log.faultType === '早期磨损' ? 'badge-warn' : 'badge-err');
+      const conf = Math.round((log.confidence || 0) * 100);
+      return `<div class="list-item">
+        <div style="flex:1">
+          <div class="item-name" style="font-size:12.5px;">${devShort} · ${ft}</div>
+          <div class="item-sub">${im} · ${timeStr}${st ? ' · ' + st : ''}</div>
+        </div>
+        <span class="badge ${badgeClass}">${conf}%</span>
+      </div>`;
+    }).join('');
+  }
+
+  function initSidebar(user) {
+    document.getElementById('sbAvatar').textContent = user.avatar;
+    document.getElementById('sbName').textContent = user.name;
+    const cfg = AUTH.getRoleConfig();
+    const badge = document.getElementById('roleBadge');
+    badge.textContent = cfg.icon + ' ' + cfg.label;
+    badge.className = 'sb-role ' + cfg.badgeClass;
+    const navEl = document.getElementById('sbNav');
+    AUTH.getNav().forEach(item => {
+      if (item.section) {
+        const s = document.createElement('div');
+        s.className = 'sb-section';
+        s.textContent = item.section;
+        navEl.appendChild(s);
+      } else {
+        const a = document.createElement('a');
+        a.className = 'sb-item' + (item.id === 'detect' ? ' active' : '');
+        a.href = item.page.replace('pages/', '');
+        a.innerHTML = `<span class="sb-icon">${item.icon}</span>${item.label}`;
+        navEl.appendChild(a);
+      }
+    });
+  }
+
+  function refreshThemeLabel() {
+    const isDark = !document.body.classList.contains('light');
+    document.getElementById('themeLabel').textContent = isDark ? '🌙 夜间模式' : '☀️ 日间模式';
+  }
+</script>
+</body>
+</html>

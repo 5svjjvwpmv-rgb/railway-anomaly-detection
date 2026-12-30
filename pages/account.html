@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>个人设置 — 轨道智检平台</title>
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/sidebar.css">
+</head>
+<body>
+<div class="app-layout">
+  <aside class="sidebar">
+    <div class="sb-logo">
+      <div class="sb-logo-icon">🚇</div>
+      <div class="sb-sys-name">轨道智检平台</div>
+      <div class="sb-sys-sub">Rail Transit AI System</div>
+      <div class="sb-role" id="roleBadge"></div>
+    </div>
+    <nav class="sb-nav" id="sbNav"></nav>
+    <div class="sb-bottom">
+      <div class="theme-toggle">
+        <span class="theme-label" id="themeLabel">🌙 夜间模式</span>
+        <div class="toggle-switch" id="themeSwitch" onclick="THEME.toggle();refreshThemeLabel()">
+          <div class="toggle-knob"></div>
+        </div>
+      </div>
+      <div class="sb-user">
+        <div class="sb-avatar" id="sbAvatar"></div>
+        <div>
+          <div class="sb-uname" id="sbName"></div>
+          <div class="sb-logout" onclick="AUTH.logout()">退出登录</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+  <div class="main-area">
+    <div class="topbar"><div class="topbar-title" id="pageTitleBar">个人设置</div></div>
+    <div class="page-content page-enter" id="pageContent"></div>
+  </div>
+</div>
+<script src="../js/auth.js"></script>
+<script src="../js/theme.js"></script>
+<script>
+  const user = AUTH.requireAuth();
+  if (user) {
+    THEME.init();
+    initSidebar(user);
+
+    let titleText = '个人设置';
+    if (user.role === 'guest') titleText = '账号信息查看';
+    document.getElementById('pageTitleBar').textContent = titleText;
+    document.title = titleText + ' — 轨道智检平台';
+
+    const box = document.getElementById('pageContent');
+    if (user.role === 'guest') {
+      const cfg = AUTH.getRoleConfig();
+      box.innerHTML = `
+        <div class="card">
+          <div class="card-hd"><span class="card-title">只读预览</span></div>
+          <div class="card-bd" style="line-height:1.8;color:var(--text2);">
+            <p>当前角色：<strong>${cfg.label}</strong>（${cfg.icon}）</p>
+            <p>展示名：<strong>${user.name || '—'}</strong></p>
+            <p style="margin-top:12px;font-size:12.5px;color:var(--text3);">
+              按权限矩阵，游客仅可查看账号与展示性页面，不可修改资料或使用检测、设备管理、历史数据等功能。
+            </p>
+            <p style="margin-top:16px;display:flex;flex-wrap:wrap;gap:10px;">
+              <a href="home.html" class="btn btn-primary" style="display:inline-flex;">返回首页</a>
+              <button type="button" class="btn btn-ghost" onclick="AUTH.logout()">退出登录</button>
+            </p>
+          </div>
+        </div>`;
+    } else {
+      box.innerHTML = `
+        <div class="card">
+          <div class="card-hd"><span class="card-title">安全设置</span></div>
+          <div class="card-bd">
+            <p style="font-size:13px;color:var(--text2);margin:0 0 16px;">
+              绑定手机：<strong id="dispPhone"></strong>
+            </p>
+            <div style="max-width:420px;">
+              <div class="form-field">
+                <label class="form-label">当前密码 <span style="color:var(--err)">*</span></label>
+                <input class="form-input" type="password" id="curPw" placeholder="修改前需验证" autocomplete="current-password"/>
+              </div>
+              <div class="form-field">
+                <label class="form-label">新用户名（可选）</label>
+                <input class="form-input" type="text" id="newUser" placeholder="不修改请留空" autocomplete="username"/>
+              </div>
+              <div class="form-field">
+                <label class="form-label">新密码（可选）</label>
+                <input class="form-input" type="password" id="newPw1" placeholder="不修改请留空" autocomplete="new-password"/>
+              </div>
+              <div class="form-field">
+                <label class="form-label">确认新密码</label>
+                <input class="form-input" type="password" id="newPw2" placeholder="再次输入新密码" autocomplete="new-password"/>
+              </div>
+              <div id="accErr" style="color:var(--err);font-size:13px;min-height:20px;"></div>
+              <button type="button" class="btn btn-primary" id="btnSave" onclick="saveAccount()">保存修改</button>
+            </div>
+          </div>
+        </div>`;
+
+      const latest = AUTH.getAllUsers().find(u => u.id === user.id) || user;
+      document.getElementById('dispPhone').textContent = latest.phone || '未绑定';
+      document.getElementById('newUser').value = latest.username || '';
+    }
+  }
+
+  function saveAccount() {
+    const u = AUTH.getUser();
+    const curPw = document.getElementById('curPw').value;
+    const newUser = document.getElementById('newUser').value.trim();
+    const newPw1 = document.getElementById('newPw1').value;
+    const newPw2 = document.getElementById('newPw2').value;
+    const err = document.getElementById('accErr');
+    err.textContent = '';
+
+    if (!curPw) {
+      err.textContent = '请输入当前密码';
+      return;
+    }
+    if (newPw1 || newPw2) {
+      if (newPw1 !== newPw2) {
+        err.textContent = '两次新密码不一致';
+        return;
+      }
+    }
+
+    const btn = document.getElementById('btnSave');
+    btn.disabled = true;
+    btn.textContent = '保存中...';
+
+    setTimeout(() => {
+      const res = AUTH.updateMyAccount(u.id, {
+        currentPassword: curPw,
+        newUsername: newUser,
+        newPassword: newPw1 || ''
+      });
+      if (res.ok) {
+        document.getElementById('sbAvatar').textContent = res.user.avatar;
+        document.getElementById('sbName').textContent = res.user.name;
+        document.getElementById('curPw').value = '';
+        document.getElementById('newPw1').value = '';
+        document.getElementById('newPw2').value = '';
+        alert('已保存。若修改了用户名或密码，下次登录请使用新凭据。');
+      } else {
+        err.textContent = res.msg;
+      }
+      btn.disabled = false;
+      btn.textContent = '保存修改';
+    }, 200);
+  }
+
+  function initSidebar(user) {
+    document.getElementById('sbAvatar').textContent = user.avatar;
+    document.getElementById('sbName').textContent = user.name;
+    const cfg = AUTH.getRoleConfig();
+    const badge = document.getElementById('roleBadge');
+    badge.textContent = cfg.icon + ' ' + cfg.label;
+    badge.className = 'sb-role ' + cfg.badgeClass;
+    const navEl = document.getElementById('sbNav');
+    AUTH.getNav().forEach(item => {
+      if (item.section) {
+        const s = document.createElement('div');
+        s.className = 'sb-section';
+        s.textContent = item.section;
+        navEl.appendChild(s);
+      } else {
+        const a = document.createElement('a');
+        a.className = 'sb-item' + (item.id === 'account' ? ' active' : '');
+        a.href = item.page.replace('pages/', '');
+        a.innerHTML = `<span class="sb-icon">${item.icon}</span>${item.label}`;
+        navEl.appendChild(a);
+      }
+    });
+  }
+
+  function refreshThemeLabel() {
+    document.getElementById('themeLabel').textContent =
+      document.body.classList.contains('light') ? '☀️ 日间模式' : '🌙 夜间模式';
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>首页概览 — 轨道智检平台</title>
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/sidebar.css">
+  <style>
+    .metro-map-stack {
+      position: relative;
+      width: 100%;
+      display: block;
+      background: #0d1525;
+    }
+    .metro-map-stack > img {
+      width: 100%;
+      height: auto;
+      display: block;
+      vertical-align: top;
+    }
+    .metro-map-overlay {
+      position: absolute;
+      left: 0;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      pointer-events: none;
+    }
+    .metro-marker {
+      position: absolute;
+      pointer-events: auto;
+      transform: translate(-50%, -50%);
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.92);
+      padding: 0;
+      margin: 0;
+      cursor: help;
+      box-sizing: border-box;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+      background: #64748b;
+    }
+    .metro-marker--normal {
+      width: 6px;
+      height: 6px;
+      opacity: 0.4;
+      border-width: 1px;
+      cursor: default;
+      background: #34d399;
+    }
+    .metro-marker--error {
+      background: #ef4444;
+      animation: metro-pulse 1.8s ease-out infinite;
+    }
+    .metro-marker--warn {
+      background: #f59e0b;
+      animation: metro-pulse-warn 2s ease-out infinite;
+    }
+    .metro-marker--maintenance {
+      background: #a78bfa;
+    }
+    @keyframes metro-pulse {
+      0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); }
+      70% { box-shadow: 0 0 0 14px rgba(239, 68, 68, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+    }
+    @keyframes metro-pulse-warn {
+      0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.45); }
+      70% { box-shadow: 0 0 0 12px rgba(245, 158, 11, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+    }
+    .metro-live-pulse {
+      animation: metro-badge-pulse 2.2s ease-in-out infinite;
+    }
+    @keyframes metro-badge-pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.72; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="app-layout">
+
+  <!-- 侧边栏 -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sb-logo">
+      <div class="sb-logo-icon">🚇</div>
+      <div class="sb-sys-name">轨道智检平台</div>
+      <div class="sb-sys-sub">Rail Transit AI System</div>
+      <div class="sb-role" id="roleBadge"></div>
+    </div>
+    <nav class="sb-nav" id="sbNav"></nav>
+    <div class="sb-bottom">
+      <div class="theme-toggle">
+        <span class="theme-label" id="themeLabel">🌙 夜间模式</span>
+        <div class="toggle-switch" id="themeSwitch" onclick="THEME.toggle(); refreshThemeLabel()">
+          <div class="toggle-knob"></div>
+        </div>
+      </div>
+      <div class="sb-user">
+        <div class="sb-avatar" id="sbAvatar"></div>
+        <div>
+          <div class="sb-uname" id="sbName"></div>
+          <div class="sb-logout" onclick="AUTH.logout()">退出登录</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 主内容 -->
+  <div class="main-area">
+    <div class="topbar">
+      <div class="topbar-title">首页概览</div>
+      <div class="topbar-right">
+        <div class="model-status">
+          <div class="model-dot pulse"></div>
+          <span>Qwen2.5-VL 模型在线</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="page-content page-enter">
+
+      <!-- 统计卡片 -->
+      <div class="grid-4" style="margin-bottom:16px;">
+        <div class="stat-card">
+          <div class="stat-lbl">今日检测次数</div>
+          <div class="stat-val c-accent">42</div>
+          <div class="stat-sub">较昨日 +8 次</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-lbl">异常设备</div>
+          <div class="stat-val c-err">3</div>
+          <div class="stat-sub">需立即处理</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-lbl">预警设备</div>
+          <div class="stat-val c-warn">7</div>
+          <div class="stat-sub">持续监控中</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-lbl">正常运行</div>
+          <div class="stat-val c-ok">86</div>
+          <div class="stat-sub">状态良好</div>
+        </div>
+      </div>
+
+      <!-- 两列布局 -->
+      <div style="display:grid;grid-template-columns:1fr 320px;gap:14px;">
+
+        <!-- 左：告警 + 地铁图 -->
+        <div style="display:flex;flex-direction:column;gap:14px;">
+
+          <!-- 最新告警 -->
+          <div class="card">
+            <div class="card-hd">
+              <span class="card-title">🚨 最新异常告警</span>
+              <span class="badge badge-err">3 条未处理</span>
+            </div>
+            <div class="card-bd" style="padding:4px 16px;">
+              <div class="alarm-item">
+                <div class="alarm-dot" style="background:var(--err)"></div>
+                <div style="flex:1">
+                  <div class="alarm-name">轴承 A-01 · 内圈故障</div>
+                  <div class="alarm-sub">1号线 · 西直门站 · Qwen2.5-VL 置信度 87%</div>
+                </div>
+                <div class="alarm-time">09:31</div>
+              </div>
+              <div class="alarm-item">
+                <div class="alarm-dot" style="background:var(--warn)"></div>
+                <div style="flex:1">
+                  <div class="alarm-name">电机 B-03 · 早期磨损预警</div>
+                  <div class="alarm-sub">2号线 · 国贸站 · 置信度 74%</div>
+                </div>
+                <div class="alarm-time">08:52</div>
+              </div>
+              <div class="alarm-item">
+                <div class="alarm-dot" style="background:var(--maintain)"></div>
+                <div style="flex:1">
+                  <div class="alarm-name">北京南站 · 轮对系统计划检修</div>
+                  <div class="alarm-sub">4号线 · 计划维护中</div>
+                </div>
+                <div class="alarm-time">08:00</div>
+              </div>
+              <div class="alarm-item">
+                <div class="alarm-dot" style="background:var(--err)"></div>
+                <div style="flex:1">
+                  <div class="alarm-name">齿轮箱 A-02 · 外圈故障</div>
+                  <div class="alarm-sub">1号线 · 惠新西街 · 置信度 81%</div>
+                </div>
+                <div class="alarm-time">昨天</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 线路网示意图（PNG）+ 演示锚点叠加；非 SVG 拓扑，锚点坐标见 data/beijing-metro-markers.json -->
+          <div class="card">
+            <div class="card-hd">
+              <span class="card-title">线路网示意图</span>
+              <span class="badge badge-blue" id="metroMapLiveBadge" style="font-size:11px;">演示</span>
+            </div>
+            <div class="card-bd" style="padding:12px 16px;">
+              <div style="border-radius:10px;overflow:auto;max-height:min(520px,62vh);border:1px solid var(--border,#1e3a5f);">
+                <div class="metro-map-stack" id="metroMapStack">
+                  <img src="../assets/beijing-metro.png" alt="北京地铁线路图" id="metroMapImg"
+                    loading="lazy"
+                    decoding="async">
+                  <div class="metro-map-overlay" id="metroMapOverlay"></div>
+                </div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:10px 14px;margin-top:10px;font-size:11px;color:var(--text3,#8892a4);align-items:center;">
+                <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:8px;height:8px;border-radius:50%;background:#ef4444;"></span>异常</span>
+                <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:8px;height:8px;border-radius:50%;background:#f59e0b;"></span>预警</span>
+                <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:8px;height:8px;border-radius:50%;background:#a78bfa;"></span>检修</span>
+                <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:8px;height:8px;border-radius:50%;background:#34d399;"></span>正常</span>
+                <span style="margin-left:auto;opacity:0.88;max-width:100%;">悬停圆点查看说明 · 保存过的异常检测归档会叠加到对应站点（如望京）；仍合并示意演示点；坐标见 JSON / 内置锚点</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- 右：设备状态 + 状态分布 -->
+        <div style="display:flex;flex-direction:column;gap:14px;">
+
+          <!-- 设备状态速览 -->
+          <div class="card">
+            <div class="card-hd">
+              <span class="card-title">设备状态速览</span>
+              <a href="devices.html" id="linkDevicesMore" style="font-size:12px;color:var(--accent2);">全部 →</a>
+              <span id="hintDevicesMore" style="display:none;font-size:12px;color:var(--text3);">设备明细由检测人员维护</span>
+            </div>
+            <div class="card-bd" style="padding:4px 16px;">
+              <div class="list-item">
+                <div class="item-icon">⚙️</div>
+                <div style="flex:1">
+                  <div class="item-name">轴承 A-01</div>
+                  <div class="item-sub">1号线 · 西直门站</div>
+                </div>
+                <span class="badge badge-err">异常</span>
+              </div>
+              <div class="list-item">
+                <div class="item-icon">🔧</div>
+                <div style="flex:1">
+                  <div class="item-name">电机 B-03</div>
+                  <div class="item-sub">2号线 · 国贸站</div>
+                </div>
+                <span class="badge badge-warn">预警</span>
+              </div>
+              <div class="list-item">
+                <div class="item-icon">⚙️</div>
+                <div style="flex:1">
+                  <div class="item-name">齿轮箱 C-02</div>
+                  <div class="item-sub">3号线 · 望京站</div>
+                </div>
+                <span class="badge badge-ok">正常</span>
+              </div>
+              <div class="list-item">
+                <div class="item-icon">🔩</div>
+                <div style="flex:1">
+                  <div class="item-name">制动系统 D-01</div>
+                  <div class="item-sub">1号线 · 天安门站</div>
+                </div>
+                <span class="badge badge-maintain">检修中</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 全网状态分布 -->
+          <div class="card">
+            <div class="card-hd"><span class="card-title">全网设备分布</span></div>
+            <div class="card-bd">
+              <div style="display:flex;flex-direction:column;gap:10px;">
+                <div>
+                  <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px;">
+                    <span style="color:var(--ok);">正常</span>
+                    <span style="color:var(--text2);">86 台 (88%)</span>
+                  </div>
+                  <div style="height:8px;background:var(--border);border-radius:4px;overflow:hidden;">
+                    <div style="width:88%;height:100%;background:var(--ok);border-radius:4px;"></div>
+                  </div>
+                </div>
+                <div>
+                  <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px;">
+                    <span style="color:var(--warn);">预警</span>
+                    <span style="color:var(--text2);">7 台 (7%)</span>
+                  </div>
+                  <div style="height:8px;background:var(--border);border-radius:4px;overflow:hidden;">
+                    <div style="width:7%;height:100%;background:var(--warn);border-radius:4px;"></div>
+                  </div>
+                </div>
+                <div>
+                  <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px;">
+                    <span style="color:var(--err);">异常</span>
+                    <span style="color:var(--text2);">3 台 (3%)</span>
+                  </div>
+                  <div style="height:8px;background:var(--border);border-radius:4px;overflow:hidden;">
+                    <div style="width:3%;height:100%;background:var(--err);border-radius:4px;"></div>
+                  </div>
+                </div>
+                <div>
+                  <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px;">
+                    <span style="color:var(--maintain);">检修中</span>
+                    <span style="color:var(--text2);">2 台 (2%)</span>
+                  </div>
+                  <div style="height:8px;background:var(--border);border-radius:4px;overflow:hidden;">
+                    <div style="width:2%;height:100%;background:var(--maintain);border-radius:4px;"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 快捷操作：检测人员 -->
+          <div class="card" id="quickStaff">
+            <div class="card-hd"><span class="card-title">快捷操作</span></div>
+            <div class="card-bd" style="display:flex;flex-direction:column;gap:8px;">
+              <a href="detect.html" class="btn btn-primary" style="justify-content:center;">
+                🔍 开始异常检测
+              </a>
+              <a href="history.html" class="btn btn-ghost" style="justify-content:center;">
+                📁 历史数据
+              </a>
+              <a href="results.html" class="btn btn-ghost" style="justify-content:center;">
+                📊 结果展示
+              </a>
+            </div>
+          </div>
+          <!-- 快捷操作：管理员（不负责一线检修） -->
+          <div class="card" id="quickAdmin" style="display:none;">
+            <div class="card-hd"><span class="card-title">快捷操作</span></div>
+            <div class="card-bd" style="display:flex;flex-direction:column;gap:8px;">
+              <a href="devices.html" class="btn btn-primary" style="justify-content:center;">
+                ⚙️ 设备管理（只读）
+              </a>
+              <a href="users.html" class="btn btn-ghost" style="justify-content:center;">
+                👥 员工管理
+              </a>
+              <a href="account.html" class="btn btn-ghost" style="justify-content:center;">
+                👤 个人设置
+              </a>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="../js/auth.js"></script>
+<script src="../js/theme.js"></script>
+<script src="../js/inspection-log.js"></script>
+<script src="../js/metro-map.js"></script>
+<script>
+  // 检查登录
+  const user = AUTH.requireAuth();
+  if (user) {
+    // 初始化主题
+    THEME.init();
+
+    // 渲染用户信息
+    document.getElementById('sbAvatar').textContent = user.avatar;
+    document.getElementById('sbName').textContent = user.name;
+
+    // 渲染角色徽章
+    const cfg = AUTH.getRoleConfig();
+    const badge = document.getElementById('roleBadge');
+    badge.textContent = cfg.icon + ' ' + cfg.label;
+    badge.className = 'sb-role ' + cfg.badgeClass;
+
+    // 渲染导航
+    const navEl = document.getElementById('sbNav');
+    AUTH.getNav().forEach(item => {
+      if (item.section) {
+        const s = document.createElement('div');
+        s.className = 'sb-section';
+        s.textContent = item.section;
+        navEl.appendChild(s);
+      } else {
+        const a = document.createElement('a');
+        a.className = 'sb-item' + (item.id === 'home' ? ' active' : '');
+        a.href = item.page.replace('pages/', '');
+        a.innerHTML = `<span class="sb-icon">${item.icon}</span>${item.label}`;
+        navEl.appendChild(a);
+      }
+    });
+
+    if (user.role === 'admin') {
+      const qs = document.getElementById('quickStaff');
+      const qa = document.getElementById('quickAdmin');
+      if (qs) qs.style.display = 'none';
+      if (qa) qa.style.display = '';
+      const ld = document.getElementById('linkDevicesMore');
+      const hm = document.getElementById('hintDevicesMore');
+      if (ld) ld.style.display = '';
+      if (hm) {
+        hm.style.display = '';
+        hm.textContent = '管理员仅查看设备台账，数据维护由检测人员执行';
+      }
+    } else if (user.role === 'guest') {
+      const qs = document.getElementById('quickStaff');
+      const qa = document.getElementById('quickAdmin');
+      if (qs) qs.style.display = 'none';
+      if (qa) qa.style.display = 'none';
+    }
+
+    const metroImg = document.getElementById('metroMapImg');
+    const metroOl = document.getElementById('metroMapOverlay');
+    if (metroImg && metroOl) {
+      METRO_MAP.init(metroImg, metroOl);
+    }
+  }
+
+  function refreshThemeLabel() {
+    const isDark = !document.body.classList.contains('light');
+    document.getElementById('themeLabel').textContent = isDark ? '🌙 夜间模式' : '☀️ 日间模式';
+  }
+</script>
+</body>
+</html>
